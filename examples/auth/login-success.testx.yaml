@@ -1,0 +1,18 @@
+schema: testx/case@1
+id: 991ed8ae-07fd-47f7-aaa0-5159454bae0b
+title: Login succeeds with valid credentials
+status: active
+priority: P0
+owner: eeelin
+tags:
+  - auth
+  - smoke
+preconditions:
+  - Account is registered and not locked
+steps:
+  - action: Open /login
+    expect: Show username and password inputs
+  - action: Enter valid credentials and submit
+    expect: Redirect to /home and show the current username in the header
+meta:
+  requirement: PROJ-1234

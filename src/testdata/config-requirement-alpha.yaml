@@ -1,0 +1,6 @@
+schema: testx/dir@1
+meta:
+  requirement:
+    schema:
+      type: string
+      pattern: '^[A-Z]+$'

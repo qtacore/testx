@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://testx.dev/schema/dir@1.schema.json",
+  "title": "TestX Directory Metadata v1",
+  "description": "Directory metadata stored at a directory's .testx.yaml file. A directory containing .testx.yaml is a case directory; the outermost .testx.yaml marks the repository root.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema"],
+  "properties": {
+    "schema": {
+      "const": "testx/dir@1",
+      "description": "Directory metadata schema version; currently fixed to testx/dir@1"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Directory title, one short phrase for display and grouping"
+    },
+    "description": {
+      "type": "string",
+      "description": "Optional longer description of the directory's cases"
+    },
+    "meta": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["schema"],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "schema": {
+            "type": "object",
+            "description": "Inline JSON Schema 2020-12 used to validate meta.<namespace> values"
+          }
+        }
+      },
+      "description": "Allowed meta namespaces for cases in this directory and its subdirectories; a closer .testx.yaml overrides declarations from ancestors"
+    }
+  }
+}

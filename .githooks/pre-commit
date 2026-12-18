@@ -1,0 +1,17 @@
+#!/usr/bin/env sh
+# Run formatting, lint, and related unit tests on staged changes before commit.
+set -eu
+
+cd "$(git rev-parse --show-toplevel)"
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "pre-commit: node is required but was not found in PATH" >&2
+  exit 1
+fi
+
+if [ ! -d node_modules ] || [ ! -d tools/lint/node_modules ]; then
+  echo "pre-commit: dependencies are not installed; run pnpm install" >&2
+  exit 1
+fi
+
+exec node scripts/pre-commit-check.ts --staged

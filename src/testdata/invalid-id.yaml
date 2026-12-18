@@ -1,0 +1,6 @@
+schema: testx/case@1
+id: TX-BAD
+title: Login succeeds
+steps:
+  - action: Open /login
+    expect: Show login form

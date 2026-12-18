@@ -1,0 +1,42 @@
+{
+  "name": "testx",
+  "version": "0.1.0",
+  "description": "TestX - AI-agent-friendly test-case-as-code tool (TestX DSL + testx CLI)",
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "testx": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "schema",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "dev": "node src/cli.ts",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "pre-commit-check": "node scripts/pre-commit-check.ts",
+    "hooks:install": "git config core.hooksPath .githooks",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "eslint": "^9.39.5",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2"
+  }
+}

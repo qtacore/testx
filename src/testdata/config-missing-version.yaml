@@ -1,0 +1,4 @@
+meta:
+  requirement:
+    schema:
+      type: string

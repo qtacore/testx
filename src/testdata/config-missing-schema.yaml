@@ -1,0 +1,4 @@
+schema: testx/dir@1
+meta:
+  requirement:
+    description: Missing schema

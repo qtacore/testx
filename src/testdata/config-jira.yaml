@@ -1,0 +1,11 @@
+schema: testx/dir@1
+meta:
+  jira:
+    schema:
+      type: object
+      required:
+        - key
+      additionalProperties: false
+      properties:
+        key:
+          type: string

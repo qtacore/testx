@@ -1,0 +1,7 @@
+schema: testx/dir@1
+meta:
+  requirement:
+    description: Requirement identifier from the issue tracker
+    schema:
+      type: string
+      pattern: '^[A-Z]+-[0-9]+$'

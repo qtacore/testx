@@ -1,0 +1,5 @@
+schema: testx/dir@1
+meta:
+  Bad_Key:
+    schema:
+      type: string

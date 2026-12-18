@@ -1,0 +1,176 @@
+# TestX
+
+An AI-agent-friendly test management tool built on **test cases as code**.
+
+Cases and plans live in the repository as structured files (TestX DSL), making them naturally decentralized, Git-versionable, and readable, writable, and self-validating for AI coding agents.
+
+Current stage: DSL v0 + `testx` CLI (validate / fmt / show / schema / new case).
+
+## Environment
+
+- Runtime: Node.js `>= 24` (verified on 24 and 26)
+- Development: `.nvmrc` pins the latest LTS (26), and `@types/node` is locked to the minimum supported major (24) to avoid using APIs only available in newer versions
+- Package manager: pnpm 10 (see `packageManager` field)
+- TypeScript 7 (native compiler)
+
+```bash
+nvm use            # switch to Node 26 for development
+pnpm install
+pnpm build         # emit dist/
+pnpm test          # run tests
+pnpm typecheck     # type-check src + tests
+pnpm lint          # lint TypeScript with ESLint
+pnpm format        # format Markdown / TypeScript / YAML with Prettier
+pnpm format:check  # check formatting without writing
+pnpm hooks:install # activate the repository pre-commit hook
+```
+
+During development you can run the source directly (Node supports TS natively): `node src/cli.ts validate`.
+
+The project builds with the TypeScript 7 native compiler. Because `typescript-eslint` does not support TypeScript 7 yet, the lint toolchain lives in the isolated `tools/lint` workspace package, pinned to TypeScript 5.9; the root `eslint.config.js` loads it from there.
+
+## Directory conventions
+
+```
+schema/case@1.schema.json     # Case JSON Schema (single source of truth)
+schema/dir@1.schema.json      # Directory metadata/config JSON Schema (single source of truth)
+src/                          # CLI and core library; unit tests are colocated as *.test.ts
+examples/**/*.testx.yaml      # sample cases, one case per file
+**/.testx.yaml                # directory metadata/config; the outermost one marks the repo root
+scripts/pre-commit-check.ts   # staged-file formatting, lint, and related unit tests
+.githooks/pre-commit          # git hook entry point
+tools/lint/                   # isolated ESLint toolchain (see Environment)
+```
+
+Every `.testx.yaml` file is directory metadata and marks its directory as a case directory; it is never treated as a case file. The repository root is the directory of the outermost `.testx.yaml` found by searching upward; if none is found, the current directory is used. Scanning skips `node_modules`, `.git`, `dist`, hidden directories, and similar directories.
+
+## TestX DSL (case@1)
+
+```yaml
+schema: testx/case@1
+id: 991ed8ae-07fd-47f7-aaa0-5159454bae0b # immutable UUID; moving the file does not change it
+title: Login succeeds with valid credentials
+status: active # draft | active | deprecated
+priority: P0 # P0 | P1 | P2 | P3
+owner: eeelin
+tags: # unordered set, sorted when formatted
+  - auth
+  - smoke
+preconditions:
+  - Account is registered and not locked
+steps: # ordered and order-sensitive
+  - action: Open /login
+    expect: Show username and password inputs
+meta: # organization extension area, keyed by namespace
+  requirement: PROJ-1234
+```
+
+Required: `schema`, `id`, `title`, `steps`. `id` is generated as a UUID (`testx new case`). Undefined fields are not allowed at the top level or inside steps; extension fields always go under `meta.<namespace>`. See `schema/case@1.schema.json` and `schema/dir@1.schema.json` for the full constraints, or run `testx schema case` / `testx schema dir`.
+
+`tags` and `meta` serve different purposes:
+
+- `tags` are flat, constrained labels (`[a-z0-9-]`, unique) for classification, filtering, and selection (e.g. `auth`, `smoke`).
+- `meta` is a namespace-keyed extension area for structured organization data (e.g. requirement links, Jira metadata) defined outside the core schema. Every namespace used in a case must be declared in an applicable `.testx.yaml` (its directory or an ancestor).
+
+## Directory metadata and configuration (`.testx.yaml`)
+
+Every `.testx.yaml` file is validated against `schema/dir@1.schema.json`, describes its directory, and may declare `meta` namespaces. Any directory containing `.testx.yaml` is a case directory; the outermost `.testx.yaml` marks the repository root:
+
+```yaml
+schema: testx/dir@1
+title: Project test cases
+description: All cases for the project
+meta:
+  requirement:
+    description: Requirement identifier from the issue tracker
+    schema:
+      type: string
+      pattern: '^[A-Z]+-[0-9]+$'
+```
+
+- `schema`: required version header, fixed to `testx/dir@1`; full constraints are defined in `schema/dir@1.schema.json` (or run `testx schema dir`).
+- `title` / `description`: optional directory metadata.
+- `meta`: optional map of allowed `meta` namespaces for cases in this directory and its subdirectories. Each namespace key must match `^[a-z][a-z0-9-]*$` and contains:
+  - `description` (optional string)
+  - `schema` (required inline JSON Schema 2020-12 used to validate `meta.<namespace>` values; external schema files may be supported later)
+
+Declarations in the root `.testx.yaml` apply to the whole repository; a closer `.testx.yaml` overrides declarations from ancestors for its own subtree. Undeclared namespaces in a case fail validation with `TX301`; values that do not satisfy the namespace schema fail with `TX302`. Invalid `.testx.yaml` metadata, configuration, or namespace schema definitions fail with `TX011`. The former `testx/config@1` root config schema is retired; all `.testx.yaml` files now use `testx/dir@1`.
+
+### YAML Profile (strict subset)
+
+Parsed as YAML 1.2 with additional restrictions: no multi-document files, no anchors/aliases, no explicit tags, no duplicate keys, no tab indentation, and no non-mapping root. There is only one reason for these rules: such features make field-level merges and semantic diffs unpredictable.
+
+Watch YAML implicit types: `1.10` is parsed as the number `1.1`; quote values when you need a string.
+
+## CLI
+
+```bash
+testx validate [path...] [--format=json]   # profile / schema / semantic / repository checks
+testx fmt [path...] [--check]              # canonical formatting; --check only reports
+testx show <case id> [--brief] [--format=json]
+testx new case --title=<title> [--dir=examples/auth] [--id=<uuid>] [--tag=auth] [--priority=P1]
+testx schema [case|dir]                    # print JSON Schema
+```
+
+Exit codes: `0` success; `1` validation failed or `--check` found differences; `2` usage or runtime error.
+
+### What `fmt` does
+
+Fixes field order, fixes step field order, sorts tags, normalizes flow style to block style, unifies indentation and line breaks, and disables auto line wrapping. The goal is that changes without semantic differences produce no diff. Comments are preserved; before writing back, the output is re-parsed and compared value-by-value with the original data, and the change is discarded on mismatch.
+
+### Error codes
+
+Error codes are a stable contract: only add new codes, never change existing ones.
+
+| Code  | Meaning                                                     |
+| ----- | ----------------------------------------------------------- |
+| TX001 | Failed to read file                                         |
+| TX002 | YAML syntax error                                           |
+| TX003 | File contains multiple documents                            |
+| TX004 | Anchor or alias used                                        |
+| TX005 | Explicit tag used                                           |
+| TX006 | Duplicate key                                               |
+| TX007 | Root node is not a mapping                                  |
+| TX008 | File is empty                                               |
+| TX010 | Retired (reserved); use TX011                               |
+| TX011 | Invalid `.testx.yaml` metadata/config                       |
+| TX10x | Schema constraint not satisfied (see below)                 |
+| TX201 | Retired (reserved); steps no longer have ids                |
+| TX202 | Duplicate case id within the repository                     |
+| TX203 | Case has no assertions (warning)                            |
+| TX204 | Field has leading or trailing whitespace (warning)          |
+| TX205 | File name violates naming convention (warning)              |
+| TX206 | Placeholder content left (warning)                          |
+| TX301 | Meta namespace not declared in any applicable `.testx.yaml` |
+| TX302 | Meta value does not match its namespace schema              |
+| TX901 | Format round-trip check failed (change discarded)           |
+| TX902 | File is not canonically formatted (`fmt --check`)           |
+
+Schema detail: TX101 missing required field, TX102 undefined field, TX103 type mismatch, TX104 enum violation, TX105 constant mismatch, TX106 pattern mismatch, TX107 count/length constraint violated, TX108 invalid `meta` key name, TX100 other.
+
+Diagnostics include file, line/column, JSON Pointer path, and a fix hint. `--format=json` emits a stable structure for agent consumption.
+
+## Pre-commit check
+
+Activate the hook once per clone:
+
+```bash
+pnpm hooks:install # git config core.hooksPath .githooks
+```
+
+`.githooks/pre-commit` runs `scripts/pre-commit-check.ts --staged`. For staged files it:
+
+1. Formats changed Markdown / TypeScript / YAML files with Prettier. Case files are formatted with `testx fmt` instead so the canonical DSL format stays authoritative; `.testx.yaml` metadata/config files are plain YAML and use Prettier.
+2. Lints changed TypeScript files with ESLint (`--fix`) and reports any remaining errors.
+3. Runs unit tests related to changed `src/` files. If a changed source file has no colocated `*.test.ts`, the full unit test suite runs.
+
+Files fixed by formatting or lint are re-staged automatically; the commit is blocked if lint errors or test failures remain. Run `pnpm pre-commit-check` manually to check staged files (or working-tree changes when nothing is staged).
+
+## Roadmap
+
+1. Structured merge (`testx merge-driver`) and semantic diff view
+2. `testxify`: zero-build visualization and review view
+3. Test plans and reference integrity validation
+4. Agent skills and migration importers
+
+See [docs/plan.md](docs/plan.md) for the detailed plan, decisions, and acceptance criteria.
