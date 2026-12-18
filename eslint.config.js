@@ -9,7 +9,7 @@ export default tseslint.config(
   },
   ...tseslint.configs.recommended,
   {
-    files: ['src/**/*.ts', 'scripts/**/*.ts'],
+    files: ['src/**/*.ts', 'scripts/**/*.ts', 'e2e/**/*.ts'],
     rules: {
       '@typescript-eslint/no-unused-vars': [
         'error',

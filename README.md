@@ -17,7 +17,8 @@ Current stage: DSL v0 + `testx` CLI (validate / fmt / show / schema / new case /
 nvm use            # switch to Node 26 for development
 pnpm install
 pnpm build         # emit dist/
-pnpm test          # run tests
+pnpm test          # run unit tests
+pnpm test:e2e      # build dist/ and run CLI end-to-end tests
 pnpm typecheck     # type-check src + tests
 pnpm lint          # lint TypeScript with ESLint
 pnpm format        # format Markdown / TypeScript / YAML with Prettier
@@ -35,6 +36,7 @@ The project builds with the TypeScript 7 native compiler. Because `typescript-es
 schema/case@1.schema.json     # Case JSON Schema (single source of truth)
 schema/dir@1.schema.json      # Directory metadata/config JSON Schema (single source of truth)
 src/                          # CLI and core library by layer (commands/, core/, repo/, diff/); tests colocated
+e2e/                          # end-to-end CLI tests against the built dist/cli.js
 examples/**/*.testx.yaml      # sample cases, one case per file
 **/.testx.yaml                # directory metadata/config; the outermost one marks the repo root
 .gitattributes                # registers *.testx.yaml with the testx merge driver

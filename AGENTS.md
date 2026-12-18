@@ -13,7 +13,8 @@ Use English only for code, comments, documentation, CLI messages, test data, and
 - Node.js `>= 24`, pnpm 10, TypeScript 7 (native compiler); `.nvmrc` pins Node 26 for development.
 - `pnpm install` - install dependencies
 - `pnpm build` - build `dist/`
-- `pnpm test` - run tests (`node --test`)
+- `pnpm test` - run unit tests (`node --test`)
+- `pnpm test:e2e` - build `dist/` and run end-to-end CLI tests
 - `pnpm typecheck` - type-check source and tests
 - `pnpm lint` / `pnpm lint:fix` - check / fix TypeScript with ESLint
 - `pnpm format` / `pnpm format:check` - format / verify Markdown, TypeScript, and YAML with Prettier
@@ -31,6 +32,7 @@ Use English only for code, comments, documentation, CLI messages, test data, and
   - `src/diff/` - semantic diff and three-way merge engine.
   - `src/testxify/` - planned visualization and review view (Stage 3).
 - `src/testdata/` - YAML fixtures used by `validate.test.ts`.
+- `e2e/` - end-to-end CLI smoke tests that invoke the built `dist/cli.js` against temporary repositories.
 - `schema/case@1.schema.json` - single source of truth for the case format.
 - `schema/dir@1.schema.json` - single source of truth for `.testx.yaml` directory metadata/config.
 - `examples/**/*.testx.yaml` - sample cases, one case per file.

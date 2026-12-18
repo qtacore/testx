@@ -21,6 +21,7 @@
     "typecheck": "tsc -p tsconfig.test.json",
     "dev": "node src/cli.ts",
     "test": "node --test \"src/**/*.test.ts\"",
+    "test:e2e": "pnpm build && node --test \"e2e/**/*.test.ts\"",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
