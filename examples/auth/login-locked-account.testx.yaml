@@ -1,0 +1,25 @@
+schema: testx/case@1
+id: b65d1c18-3c6e-45e5-8041-1d2d67b16b5d
+title: Login is rejected for a locked account and shows the unlock instructions
+status: active
+priority: P1
+owner: eeelin
+tags:
+  - auth
+  - security
+preconditions:
+  - Account exists and failed login 5 times within 10 minutes
+  - The account lock policy is enabled
+steps:
+  - action: Open /login
+    expect: Show username and password inputs
+  - action: Submit the correct password for the locked account
+    expect: Stay on /login and show "Account locked" with the unlock instructions
+    note: The response must not reveal whether the password was correct
+  - action: Wait 15 minutes and submit the correct password again
+    expect: Log in successfully and redirect to /home
+meta:
+  requirement: PROJ-1234
+  risk: high
+  platform:
+    - web

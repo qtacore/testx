@@ -1,0 +1,35 @@
+schema: testx/dir@1
+title: API
+description: HTTP contract cases executed against the public API
+meta:
+  endpoint:
+    description: Endpoint under test and the status code the case asserts
+    schema:
+      type: object
+      additionalProperties: false
+      required:
+        - method
+        - path
+      properties:
+        method:
+          type: string
+          enum:
+            - GET
+            - POST
+            - PUT
+            - PATCH
+            - DELETE
+        path:
+          type: string
+          pattern: '^/[a-z0-9/{}-]*$'
+        status:
+          type: integer
+          minimum: 100
+          maximum: 599
+        headers:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          items:
+            type: string
+            pattern: '^[A-Za-z][A-Za-z0-9-]*$'

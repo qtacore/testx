@@ -1,0 +1,52 @@
+schema: testx/case@1
+id: 428a6f82-ee9d-41ce-8e90-378d083d70cb
+title: Adding an in-stock item updates the cart badge and the subtotal
+status: active
+priority: P0
+owner: qa.team@example.com
+tags:
+  - cart
+  - checkout
+  - smoke
+description: |-
+  Exercises the whole case@1 surface in one file: every optional field, ordered
+  steps with notes, and meta namespaces of several shapes (string, enum,
+  object, array, array of objects).
+preconditions:
+  - The catalog contains item sku-1001 with 5 units in stock
+  - The shopper is signed in
+  - The cart is empty
+steps:
+  - action: Open the product page for sku-1001
+    expect: Show the price 19.99 and an enabled "Add to cart" button
+  - action: Click "Add to cart"
+    expect: The cart badge shows 1 and the subtotal shows 19.99
+    note: The badge must update without a full page reload
+  - action: Open the cart page
+    expect: List one line item with quantity 1 and a subtotal of 19.99
+  - action: Add the same item again
+    expect: The line item quantity becomes 2 and the subtotal becomes 39.98
+meta:
+  requirement: PROJ-2048
+  version: '1.10'
+  risk: medium
+  platform:
+    - web
+    - ios
+  jira:
+    key: PROJ-2048
+    type: story
+    epic: PROJ-1900
+    labels:
+      - checkout
+      - release-1-10
+  automation:
+    status: automated
+    script: tests/checkout/cart-add-item.spec.ts
+    ci: true
+    runtime-minutes: 4
+  test-data:
+    - fixture: catalog-sku-1001
+      count: 1
+      seeded: true
+    - fixture: shopper-active

@@ -4,7 +4,7 @@ An AI-agent-friendly test management tool built on **test cases as code**.
 
 Cases and plans live in the repository as structured files (TestX DSL), making them naturally decentralized, Git-versionable, and readable, writable, and self-validating for AI coding agents.
 
-Current stage: DSL v0 + `testx` CLI (validate / fmt / show / schema / new case / diff / merge-driver).
+Current stage: DSL v0 + `testx` CLI (validate / fmt / show / schema / new case / diff / merge-driver / testxify).
 
 ## Environment
 
@@ -16,14 +16,16 @@ Current stage: DSL v0 + `testx` CLI (validate / fmt / show / schema / new case /
 ```bash
 nvm use            # switch to Node 26 for development
 pnpm install
-pnpm build         # emit dist/
-pnpm test          # run unit tests
+pnpm build         # emit dist/ (CLI + Vite-built testxify web UI)
+pnpm build:web     # build the React + TypeScript testxify browser UI with Vite
+pnpm test          # build the web UI and run unit tests
 pnpm test:e2e      # build dist/ and run CLI end-to-end tests
-pnpm typecheck     # type-check src + tests
+pnpm typecheck     # type-check src + tests + web frontend
 pnpm lint          # lint TypeScript with ESLint
 pnpm format        # format Markdown / TypeScript / YAML with Prettier
 pnpm format:check  # check formatting without writing
 pnpm hooks:install # activate the repository pre-commit hook
+pnpm testxify      # serve the read-only viewer for the current repository
 ```
 
 During development you can run the source directly (Node supports TS natively): `node src/cli.ts validate`.
@@ -35,7 +37,9 @@ The project builds with the TypeScript 7 native compiler. Because `typescript-es
 ```
 schema/case@1.schema.json     # Case JSON Schema (single source of truth)
 schema/dir@1.schema.json      # Directory metadata/config JSON Schema (single source of truth)
-src/                          # CLI and core library by layer (commands/, core/, repo/, diff/); tests colocated
+src/                          # CLI and core library by layer (commands/, core/, repo/, diff/, testxify/); tests colocated
+  testxify/web/               # React 19 + TypeScript testxify frontend (main.tsx, App.tsx, i18n.ts, locales/, components/, styles.css) built by Vite into dist/testxify/web/
+vite.config.ts                # Vite config for the testxify browser UI
 e2e/                          # end-to-end CLI tests against the built dist/cli.js
 examples/**/*.testx.yaml      # sample cases, one case per file
 **/.testx.yaml                # directory metadata/config; the outermost one marks the repo root
@@ -115,6 +119,8 @@ testx new case --title=<title> [--dir=examples/auth] [--id=<uuid>] [--tag=auth] 
 testx diff <base>..<head> [--format=json]  # semantic diff between two Git revisions
 testx merge-driver <base> <ours> <theirs>  # Git merge driver entry point
 testx schema [case|dir]                    # print JSON Schema
+testx testxify [path] [--host=...] [--port=...]  # serve the read-only viewer and diff review UI
+testx testxify index [path] [--format=json]      # build the optional .testx/index.json cache
 ```
 
 Exit codes: `0` success; `1` validation failed, `--check` found differences, or a merge driver reported conflicts; `2` usage or runtime error.
@@ -174,6 +180,18 @@ Schema detail: TX101 missing required field, TX102 undefined field, TX103 type m
 
 Diagnostics include file, line/column, JSON Pointer path, and a fix hint. `--format=json` emits a stable structure for agent consumption.
 
+## Visualization and review (`testxify`)
+
+`testx testxify [path] [--host=127.0.0.1] [--port=4173]` (or `pnpm testxify [path] --port=4173` from a clone, which rebuilds the browser UI first) starts a local read-only web UI. The browser frontend is a React 19 + TypeScript app under `src/testxify/web/` bundled with Vite into `dist/testxify/web/`; the server serves those built assets, raw case files, and a small API over the repository:
+
+- **Browse**: case tree grouped by directory, lazy-loaded case parsing per directory, case detail rendering (steps, preconditions, tags, metadata), and filtering by status, priority, tag, and free text. The browser parses `.testx.yaml` files with the bundled `yaml` browser build.
+- **Review diff**: enter a Git range (`base..head` or `base...head`) to render the Stage 2 semantic diff: explicit coverage additions/removals, modified fields and tags, step-level changes, and formatting-only changes separated from semantic changes.
+- **Performance**: only directory metadata and case paths are listed up front; case contents load per directory on demand. Run `testx testxify index [path]` to write an optional `.testx/index.json` cache that the server uses when present.
+- **Read-only**: writing edits back (`serve --write`) is intentionally not implemented yet; cases stay edited through Git and `testx fmt`.
+- **Localization**: the UI supports English and Simplified Chinese (`zh-CN`), picked from `?lang=`, the `testxify.locale` localStorage key, or the browser language, and switchable from the page header. Case data and DSL enum values stay untranslated.
+
+The server binds to `127.0.0.1` by default. `--port=0` picks a free port and `--format=json` prints the startup summary as JSON.
+
 ## Pre-commit check
 
 Activate the hook once per clone:
@@ -192,7 +210,7 @@ Files fixed by formatting or lint are re-staged automatically; the commit is blo
 
 ## Roadmap
 
-1. `testxify`: zero-build visualization and review view
+1. `testxify`: visualization and review view (read-only done; optional write mode later)
 2. Test plans and reference integrity validation
 3. Agent skills and migration importers
 

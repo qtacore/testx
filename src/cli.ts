@@ -15,6 +15,7 @@ import { runNew } from './commands/new-case.ts';
 import { runSchema } from './commands/schema.ts';
 import { EXIT_OK, EXIT_USAGE, fail } from './commands/shared.ts';
 import { runShow } from './commands/show.ts';
+import { runTestxify } from './commands/testxify.ts';
 import { runValidate } from './commands/validate.ts';
 
 const USAGE = `testx - AI-agent-friendly test-case-as-code tool
@@ -42,6 +43,15 @@ Usage:
   testx schema [case|dir]
       Print the JSON Schema (default: case)
 
+  testx testxify [path] [--host=<host>] [--port=<port>]
+      Serve a read-only visualization and semantic diff review UI
+
+  testx testxify serve [path] [--host=<host>] [--port=<port>] [--format=json]
+      Same as 'testx testxify', with an explicit serve subcommand
+
+  testx testxify index [path] [--format=json]
+      Build the optional .testx/index.json cache
+
 Common options:
   --root=<dir>   Repository root (defaults to searching upward for the outermost .testx.yaml)
   --format=json  Emit JSON
@@ -60,7 +70,7 @@ function version(): string {
   }
 }
 
-function main(): number {
+async function main(): Promise<number> {
   const argv = process.argv.slice(2);
   const command = argv[0];
 
@@ -89,13 +99,15 @@ function main(): number {
       return runMergeDriver(rest);
     case 'schema':
       return runSchema(rest);
+    case 'testxify':
+      return runTestxify(rest);
     default:
       fail(`unknown command: ${command} (run testx --help for usage)`);
   }
 }
 
 try {
-  process.exitCode = main();
+  process.exitCode = await main();
 } catch (err) {
   const message = err instanceof Error ? err.message : String(err);
   process.stderr.write(`testx: ${message}\n`);

@@ -1,0 +1,25 @@
+schema: testx/case@1
+id: 24a6c400-08f8-41e8-ab01-4ca6913a06a1
+title: 搜索无结果时展示空态与推荐关键词
+status: active
+priority: P3
+owner: search-qa
+tags:
+  - empty-state
+  - search
+description: 验证搜索无匹配商品时页面给出引导文案与可点击的推荐关键词。
+preconditions:
+  - 商品库不存在名称包含“不存在的关键词”的商品
+steps:
+  - action: 在顶部搜索框输入“不存在的关键词”并提交
+    expect: 结果列表为空，并显示“没有找到相关商品”
+  - action: 查看空态区域下方的推荐关键词
+    expect: 展示 3 个热门关键词，点击任意一个后返回对应结果列表
+meta:
+  version: '3.1'
+  risk: low
+  platform:
+    - web
+  jira:
+    key: PROJ-5052
+    type: story

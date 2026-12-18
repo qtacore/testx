@@ -1,0 +1,55 @@
+schema: testx/dir@1
+title: Search
+description: Keyword search and facet filtering cases; the namespace below is declared for this subtree only
+meta:
+  search-query:
+    description: Query the case issues; every filter is validated against the shared filter definition
+    schema:
+      type: object
+      additionalProperties: false
+      required:
+        - text
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 200
+        sort:
+          type: string
+          enum:
+            - relevance
+            - price-asc
+            - price-desc
+        filters:
+          type: array
+          maxItems: 5
+          uniqueItems: true
+          items:
+            $ref: '#/$defs/filter'
+      $defs:
+        filter:
+          type: object
+          additionalProperties: false
+          required:
+            - field
+            - value
+          properties:
+            field:
+              type: string
+              enum:
+                - price
+                - rating
+                - brand
+                - availability
+            operator:
+              type: string
+              enum:
+                - eq
+                - gt
+                - gte
+                - lt
+                - lte
+                - between
+            value:
+              type: string
+              minLength: 1

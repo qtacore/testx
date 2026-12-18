@@ -1,0 +1,117 @@
+schema: testx/dir@1
+title: TestX examples
+description: Sample cases covering the case@1 and dir@1 surface; the namespaces declared here apply to every directory below
+meta:
+  jira:
+    description: Issue tracker link and classification
+    schema:
+      type: object
+      additionalProperties: false
+      required:
+        - key
+      properties:
+        key:
+          type: string
+          pattern: '^[A-Z][A-Z0-9]+-[0-9]+$'
+        type:
+          type: string
+          enum:
+            - story
+            - bug
+            - task
+        epic:
+          type: string
+          pattern: '^[A-Z][A-Z0-9]+-[0-9]+$'
+        labels:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          items:
+            type: string
+            pattern: '^[a-z0-9][a-z0-9-]*$'
+  automation:
+    description: Automation coverage; script becomes required once status is automated
+    schema:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - manual
+            - automated
+            - flaky
+        script:
+          type: string
+          pattern: '^tests/[a-z0-9-]+(/[a-z0-9-]+)*\.(spec|test)\.ts$'
+        ci:
+          type: boolean
+        runtime-minutes:
+          type: integer
+          minimum: 1
+          maximum: 120
+      if:
+        type: object
+        required:
+          - status
+        properties:
+          status:
+            type: string
+            const: automated
+      then:
+        type: object
+        required:
+          - script
+        properties:
+          script:
+            type: string
+  platform:
+    description: Platforms the case must be executed on
+    schema:
+      type: array
+      minItems: 1
+      uniqueItems: true
+      items:
+        type: string
+        enum:
+          - web
+          - ios
+          - android
+          - api
+  risk:
+    description: Risk level used to order regression runs
+    schema:
+      type: string
+      enum:
+        - low
+        - medium
+        - high
+        - critical
+  version:
+    description: Product version under test; quote it, otherwise YAML reads 1.10 as the number 1.1
+    schema:
+      type: string
+      pattern: '^[0-9]+\.[0-9]+(\.[0-9]+)?$'
+  test-data:
+    description: Fixtures the case needs; namespace names may contain hyphens
+    schema:
+      type: array
+      minItems: 1
+      maxItems: 20
+      uniqueItems: true
+      items:
+        type: object
+        additionalProperties: false
+        required:
+          - fixture
+        properties:
+          fixture:
+            type: string
+            pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+          count:
+            type: integer
+            minimum: 1
+          seeded:
+            type: boolean

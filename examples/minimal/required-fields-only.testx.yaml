@@ -1,0 +1,6 @@
+schema: testx/case@1
+id: 8a263455-ba64-4ddf-ae9f-f25f2e2e6b77
+title: The smallest valid case declares only schema, id, title, and steps
+steps:
+  - action: Open the home page
+    expect: Show the product list

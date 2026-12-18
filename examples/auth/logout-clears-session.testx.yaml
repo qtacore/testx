@@ -1,0 +1,19 @@
+schema: testx/case@1
+id: f896d9b2-2c47-47f4-83c7-f6464f0699bd
+title: Logout clears the session and blocks back-navigation to protected pages
+status: active
+priority: P1
+tags:
+  - auth
+  - session
+steps:
+  - action: Sign in and open /settings
+    expect: Show the account settings page
+  - action: Click "Log out"
+    expect: Redirect to /login and clear the session cookie
+  - action: Press the browser back button
+    note: No expect on purpose; a step may carry only action and note
+  - action: Reload /settings
+    expect: Redirect to /login
+meta:
+  risk: medium

@@ -1,0 +1,26 @@
+schema: testx/case@1
+id: 085a7da9-89b8-4ba0-8145-cf86ce3996e4
+title: Session expires after 30 idle minutes and asks the user to sign in again
+status: active
+priority: P2
+owner: qa.team@example.com
+tags:
+  - auth
+  - session
+preconditions:
+  - A signed-in session exists
+steps:
+  - action: Leave the app idle for 31 minutes
+    expect: The next interaction redirects to /login
+    note: Advance a fake clock instead of waiting in real time
+  - action: Sign in again with the same credentials
+    expect: Return to the page that was open before the timeout
+meta:
+  requirement: PROJ-1235
+  jira:
+    key: PROJ-1235
+    type: story
+    labels:
+      - session
+  automation:
+    status: manual

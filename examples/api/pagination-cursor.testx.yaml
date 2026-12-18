@@ -1,0 +1,23 @@
+schema: testx/case@1
+id: 83974432-48b9-440e-842f-c1743f5dea4d
+title: Cursor pagination returns stable pages and a next cursor
+status: active
+priority: P2
+tags:
+  - api
+  - pagination
+steps:
+  - action: Request the first page with limit 20
+    expect: Return 20 items and a non-empty next cursor
+  - action: Request the next page with the returned cursor
+    expect: Return the following 20 items without repeating an item from the first page
+    note: Insert one new item between the two requests to prove the cursor is stable
+  - action: Request the last page
+    expect: Return the remaining items and an empty next cursor
+meta:
+  requirement: PROJ-4102
+  version: '2.0'
+  endpoint:
+    method: GET
+    path: /v1/orders/{cursor}
+    status: 200

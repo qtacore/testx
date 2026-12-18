@@ -1,0 +1,28 @@
+schema: testx/case@1
+id: e69323ef-5788-421e-bbee-44bf0aaecb3e
+title: The price range filter keeps only items inside the range
+status: active
+priority: P2
+tags:
+  - facet
+  - search
+description: The filters below are validated against a shared $defs definition, so every filter is checked the same way.
+steps:
+  - action: Search for keyboard
+    expect: Show every keyboard in the index
+  - action: Apply price between 10.00 and 20.00
+    expect: Every result costs 10.00 to 20.00 and the result count drops
+  - action: Remove the filter
+    expect: The full result set is restored
+meta:
+  requirement: PROJ-3302
+  search-query:
+    text: keyboard
+    sort: price-asc
+    filters:
+      - field: price
+        operator: between
+        value: '10.00..20.00'
+      - field: availability
+        operator: eq
+        value: in-stock

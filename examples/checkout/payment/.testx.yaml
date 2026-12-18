@@ -1,0 +1,16 @@
+schema: testx/dir@1
+title: Payment
+description: Card and refund cases; this directory overrides two namespaces inherited from the ancestors
+meta:
+  requirement:
+    description: Payment requirement id; replaces the repository-wide pattern for this subtree only
+    schema:
+      type: string
+      pattern: '^PAY-[0-9]{4}$'
+  risk:
+    description: Payment cases are never scheduled below high risk
+    schema:
+      type: string
+      enum:
+        - high
+        - critical

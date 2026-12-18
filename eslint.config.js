@@ -5,11 +5,11 @@ const tseslint = requireFromLint('typescript-eslint');
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'node_modules/**', 'examples/**', 'schema/**', 'tools/lint/**'],
+    ignores: ['dist/**', 'node_modules/**', 'examples/**', 'schema/**', 'tools/lint/**', '.agents/**'],
   },
   ...tseslint.configs.recommended,
   {
-    files: ['src/**/*.ts', 'scripts/**/*.ts', 'e2e/**/*.ts'],
+    files: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts', 'e2e/**/*.ts', 'vite.config.ts'],
     rules: {
       '@typescript-eslint/no-unused-vars': [
         'error',

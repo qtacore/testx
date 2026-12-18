@@ -1,0 +1,287 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { after, describe, it } from 'node:test';
+import { writeRepoIndex } from './index.ts';
+import { startTestxifyServer, type TestxifyServer } from './server.ts';
+
+function workspace(dirs: string[], files: Record<string, string>): string {
+  const dir = mkdtempSync(join(tmpdir(), 'testx-testxify-'));
+  dirs.push(dir);
+  for (const [rel, content] of Object.entries(files)) {
+    const abs = join(dir, rel);
+    mkdirSync(dirname(abs), { recursive: true });
+    writeFileSync(abs, content, 'utf8');
+  }
+  return dir;
+}
+
+function git(cwd: string, args: string[]): void {
+  const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  assert.equal(result.status, 0, `git ${args.join(' ')} failed:\n${result.stderr}`);
+}
+
+function initGitRepo(dir: string): void {
+  git(dir, ['init', '-q']);
+  git(dir, ['branch', '-M', 'main']);
+  git(dir, ['config', 'user.name', 'TestX']);
+  git(dir, ['config', 'user.email', 'testx@example.com']);
+}
+
+function commitAll(dir: string, message: string): void {
+  git(dir, ['add', '-A']);
+  git(dir, ['commit', '-q', '-m', message]);
+}
+
+async function withServer(root: string, run: (server: TestxifyServer) => Promise<void>): Promise<void> {
+  const server = await startTestxifyServer({ root, host: '127.0.0.1', port: 0 });
+  try {
+    await run(server);
+  } finally {
+    await server.close();
+  }
+}
+
+const ROOT_META = `schema: testx/dir@1
+title: TestX Demo
+description: Demo cases
+`;
+const AUTH_META = `schema: testx/dir@1
+title: Authentication
+`;
+
+function caseYaml(id: string, title: string, extra = ''): string {
+  return `schema: testx/case@1
+id: ${id}
+title: ${title}
+${extra}steps:
+  - action: Open /login
+    expect: Show login form
+`;
+}
+
+const ID_KEEP = '991ed8ae-07fd-47f7-aaa0-5159454bae0b';
+const ID_REMOVE = '991ed8ae-07fd-47f7-aaa0-5159454bae0c';
+const ID_FORMAT = '991ed8ae-07fd-47f7-aaa0-5159454bae0d';
+const ID_CHANGE = '991ed8ae-07fd-47f7-aaa0-5159454bae0e';
+const ID_ADD = '991ed8ae-07fd-47f7-aaa0-5159454bae0f';
+
+describe('testxify server', () => {
+  const dirs: string[] = [];
+
+  after(() => {
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('serves the Vite-built UI assets with the bundled YAML parser', async () => {
+    const dir = workspace(dirs, {
+      '.testx.yaml': ROOT_META,
+      'auth/.testx.yaml': AUTH_META,
+      'auth/login.testx.yaml': caseYaml(ID_KEEP, 'Login succeeds'),
+    });
+
+    await withServer(dir, async (server) => {
+      const page = await fetch(server.url);
+      assert.equal(page.status, 200);
+      assert.match(page.headers.get('content-type') ?? '', /text\/html/);
+      const html = await page.text();
+      assert.match(html, /testxify/);
+
+      const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((match) => match[1]!);
+      const scriptPath = assets.find((asset) => asset.endsWith('.js'));
+      const stylePath = assets.find((asset) => asset.endsWith('.css'));
+      assert.ok(scriptPath, 'index.html should reference a built script');
+      assert.ok(stylePath, 'index.html should reference a built stylesheet');
+
+      const app = await fetch(new URL(scriptPath, server.url));
+      assert.equal(app.status, 200);
+      assert.match(app.headers.get('content-type') ?? '', /text\/javascript/);
+      const appSource = await app.text();
+      assert.match(appSource, /\/api\/index/);
+      assert.match(appSource, /YAMLParseError/);
+
+      const css = await fetch(new URL(stylePath, server.url));
+      assert.equal(css.status, 200);
+      assert.match(css.headers.get('content-type') ?? '', /text\/css/);
+      assert.match(await css.text(), /--accent/);
+
+      const assetTraversal = await fetch(`${server.url}assets/..%2f..%2fpackage.json`);
+      assert.notEqual(assetTraversal.status, 200);
+
+      const missingAsset = await fetch(`${server.url}assets/missing.js`);
+      assert.equal(missingAsset.status, 404);
+    });
+  });
+
+  it('serves the repository index, raw testx files, and rejects unsafe paths', async () => {
+    const dir = workspace(dirs, {
+      '.testx.yaml': ROOT_META,
+      'auth/.testx.yaml': AUTH_META,
+      'auth/login.testx.yaml': caseYaml(ID_KEEP, 'Login succeeds'),
+    });
+
+    await withServer(dir, async (server) => {
+      const indexRes = await fetch(`${server.url}api/index`);
+      assert.equal(indexRes.status, 200);
+      const index = (await indexRes.json()) as {
+        schema: string;
+        dirs: Record<string, { title?: string; cases: string[]; dirs: string[] }>;
+      };
+      assert.equal(index.schema, 'testx/index@1');
+      assert.equal(index.dirs['']!.title, 'TestX Demo');
+      assert.equal(index.dirs['auth']!.title, 'Authentication');
+      assert.deepEqual(index.dirs['auth']!.cases, ['auth/login.testx.yaml']);
+
+      const fileRes = await fetch(`${server.url}api/file?path=${encodeURIComponent('auth/login.testx.yaml')}`);
+      assert.equal(fileRes.status, 200);
+      assert.match(fileRes.headers.get('content-type') ?? '', /text\/plain/);
+      assert.match(await fileRes.text(), /title: Login succeeds/);
+
+      const missing = await fetch(`${server.url}api/file?path=${encodeURIComponent('auth/missing.testx.yaml')}`);
+      assert.equal(missing.status, 404);
+
+      const escaped = await fetch(`${server.url}api/file?path=${encodeURIComponent('../outside.testx.yaml')}`);
+      assert.equal(escaped.status, 403);
+
+      const wrongExtension = await fetch(`${server.url}api/file?path=${encodeURIComponent('package.json')}`);
+      assert.equal(wrongExtension.status, 400);
+
+      const missingPath = await fetch(`${server.url}api/file`);
+      assert.equal(missingPath.status, 400);
+
+      const post = await fetch(`${server.url}api/index`, { method: 'POST' });
+      assert.equal(post.status, 405);
+
+      const unknown = await fetch(`${server.url}api/nope`);
+      assert.equal(unknown.status, 404);
+    });
+  });
+
+  it('uses the optional .testx/index.json cache when present', async () => {
+    const dir = workspace(dirs, {
+      '.testx.yaml': ROOT_META,
+      'cases/a.testx.yaml': caseYaml(ID_KEEP, 'Cached case'),
+    });
+    writeRepoIndex(dir);
+    writeFileSync(join(dir, '.testx.yaml'), `schema: testx/dir@1\ntitle: Updated Title\n`, 'utf8');
+
+    await withServer(dir, async (server) => {
+      const res = await fetch(`${server.url}api/index`);
+      const index = (await res.json()) as { dirs: Record<string, { title?: string }> };
+      assert.equal(index.dirs['']!.title, 'TestX Demo');
+    });
+  });
+
+  it('computes semantic diff reviews for coverage, field, step, and format-only changes', async () => {
+    const baseCase = `schema: testx/case@1
+id: ${ID_CHANGE}
+title: Checkout
+priority: P2
+tags:
+  - old
+steps:
+  - action: Open checkout
+    expect: Shows form
+  - action: Submit
+    expect: Done
+`;
+    const dir = workspace(dirs, {
+      '.testx.yaml': ROOT_META,
+      'cases/keep.testx.yaml': caseYaml(ID_KEEP, 'Keep'),
+      'cases/remove.testx.yaml': caseYaml(ID_REMOVE, 'Remove me'),
+      'cases/format.testx.yaml': `schema: testx/case@1
+id: ${ID_FORMAT}
+title: Format me
+steps:
+  - action: Open /home
+    expect: Shows home
+`,
+      'cases/change.testx.yaml': baseCase,
+    });
+    initGitRepo(dir);
+    commitAll(dir, 'base');
+
+    writeFileSync(join(dir, 'cases/added.testx.yaml'), caseYaml(ID_ADD, 'Added case'), 'utf8');
+    rmSync(join(dir, 'cases/remove.testx.yaml'));
+    writeFileSync(
+      join(dir, 'cases/format.testx.yaml'),
+      `title: Format me
+schema: testx/case@1
+id: ${ID_FORMAT}
+steps:
+  - action: Open /home
+    expect: Shows home
+`,
+      'utf8',
+    );
+    writeFileSync(
+      join(dir, 'cases/change.testx.yaml'),
+      `schema: testx/case@1
+id: ${ID_CHANGE}
+title: Checkout updated
+priority: P1
+tags:
+  - new
+steps:
+  - action: Open checkout page
+    expect: Shows form
+  - action: Submit
+    expect: Done
+    note: Extra detail
+  - action: Confirm
+    expect: Saved
+`,
+      'utf8',
+    );
+    commitAll(dir, 'head');
+
+    await withServer(dir, async (server) => {
+      const res = await fetch(`${server.url}api/diff?range=${encodeURIComponent('HEAD~1..HEAD')}`);
+      assert.equal(res.status, 200);
+      const diff = (await res.json()) as {
+        ok: boolean;
+        summary: { added: number; removed: number; modified: number; formatOnly: number };
+        added: { id?: string; file: string }[];
+        removed: { id?: string; file: string }[];
+        modified: {
+          id?: string;
+          file: string;
+          fields: { field: string; from?: unknown; to?: unknown }[];
+          tags: { added: string[]; removed: string[] };
+          steps: { op: string; index?: number; field?: string }[];
+        }[];
+        formatOnly: { id?: string; file: string }[];
+      };
+
+      assert.equal(diff.ok, true);
+      assert.deepEqual(diff.summary, { added: 1, removed: 1, modified: 1, formatOnly: 1 });
+      assert.deepEqual(diff.added, [{ id: ID_ADD, file: 'cases/added.testx.yaml' }]);
+      assert.deepEqual(diff.removed, [{ id: ID_REMOVE, file: 'cases/remove.testx.yaml' }]);
+      assert.deepEqual(diff.formatOnly, [{ id: ID_FORMAT, file: 'cases/format.testx.yaml' }]);
+
+      const change = diff.modified[0]!;
+      assert.equal(change.id, ID_CHANGE);
+      assert.ok(change.fields.some((field) => field.field === 'title' && field.to === 'Checkout updated'));
+      assert.deepEqual(change.tags, { added: ['new'], removed: ['old'] });
+      assert.ok(change.steps.some((step) => step.op === 'modified' && step.index === 0));
+      assert.ok(change.steps.some((step) => step.op === 'added' && step.index === 2));
+
+      const badRange = await fetch(`${server.url}api/diff?range=${encodeURIComponent('nope')}`);
+      assert.equal(badRange.status, 400);
+      const badRangeBody = (await badRange.json()) as { ok: boolean; error: string };
+      assert.equal(badRangeBody.ok, false);
+      assert.match(badRangeBody.error, /invalid revision range/);
+
+      const missingRange = await fetch(`${server.url}api/diff`);
+      assert.equal(missingRange.status, 400);
+
+      const badRevision = await fetch(`${server.url}api/diff?range=${encodeURIComponent('missing-ref..HEAD')}`);
+      assert.equal(badRevision.status, 400);
+      const badRevisionBody = (await badRevision.json()) as { ok: boolean; error: string };
+      assert.equal(badRevisionBody.ok, false);
+      assert.ok(badRevisionBody.error.length > 0);
+    });
+  });
+});

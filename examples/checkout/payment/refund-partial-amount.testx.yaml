@@ -1,0 +1,23 @@
+schema: testx/case@1
+id: 3b212aee-637c-4536-b48e-e9116e09239b
+title: A partial refund returns the requested amount and keeps the order paid
+status: active
+priority: P1
+tags:
+  - payment
+  - refund
+preconditions:
+  - A paid order of 39.98 exists
+steps:
+  - action: Request a refund of 19.99 from the order page
+    expect: Show a pending refund of 19.99
+  - action: Wait for the gateway webhook
+    expect: The order shows a refunded amount of 19.99 and stays in the paid state
+    note: Replay the webhook instead of waiting for the gateway
+meta:
+  requirement: PAY-2088
+  risk: critical
+  automation:
+    status: flaky
+    script: tests/payment/refund-partial.test.ts
+    ci: false

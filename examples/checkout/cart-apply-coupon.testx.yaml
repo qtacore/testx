@@ -1,0 +1,27 @@
+schema: testx/case@1
+id: a90e64a2-1252-4da4-948d-8efd940cdb90
+title: An expired coupon leaves the cart total unchanged and explains why
+status: active
+priority: P1
+owner: promo-qa
+tags:
+  - checkout
+  - coupon
+  - regression
+preconditions:
+  - The cart contains one item priced 19.99
+  - Coupon SAVE10 expired yesterday
+steps:
+  - action: Open the cart page and enter SAVE10 in the coupon field
+    expect: The field accepts the code
+  - action: Submit the coupon
+    expect: Show "Coupon expired" and keep the total at 19.99
+  - action: Dismiss the message and reload the page
+    expect: The cart still shows one item and a total of 19.99
+meta:
+  requirement: PROJ-2101
+  risk: low
+  platform:
+    - web
+  automation:
+    status: manual

@@ -1,0 +1,29 @@
+schema: testx/case@1
+id: 6fb51e62-35ac-4a8a-bf0e-3b697c58df94
+title: The API answers 429 with Retry-After after the rate limit is exceeded
+status: active
+priority: P1
+owner: api.qa@example.com
+tags:
+  - api
+  - rate-limit
+preconditions:
+  - An API token limited to 5 requests per minute
+steps:
+  - action: Send 5 requests within one minute
+    expect: All 5 respond 200
+  - action: Send a 6th request in the same minute
+    expect: Respond 429 with a Retry-After header
+  - action: Wait for the window to reset and send the request again
+    expect: Respond 200
+meta:
+  requirement: PROJ-4101
+  platform:
+    - api
+  endpoint:
+    method: GET
+    path: /v1/orders
+    status: 429
+    headers:
+      - Retry-After
+      - X-RateLimit-Remaining

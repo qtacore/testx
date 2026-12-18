@@ -1,0 +1,31 @@
+schema: testx/case@1
+id: d1bbf0b6-8fc1-4e55-9bda-39a7e99d02a5
+title: A declined card leaves the order unpaid and keeps the cart intact
+status: active
+priority: P0
+owner: payments.qa@example.com
+tags:
+  - payment
+  - regression
+preconditions:
+  - The cart contains one item and the shopper is signed in
+  - Gateway test card 4000-0000-0000-0002 always declines
+steps:
+  - action: Open /checkout and choose card payment
+    expect: Show the card form and an enabled "Pay" button
+  - action: Enter the declining test card and submit
+    expect: Show "Payment declined" and keep the order in the unpaid state
+  - action: Open the cart page
+    expect: The cart still contains the item and no order was created
+meta:
+  requirement: PAY-1042
+  risk: high
+  platform:
+    - web
+    - ios
+    - android
+  jira:
+    key: PAY-1042
+    type: bug
+    labels:
+      - gateway

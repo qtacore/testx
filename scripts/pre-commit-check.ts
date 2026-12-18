@@ -156,18 +156,24 @@ function collectAffectedTests(tsFiles: readonly string[]): { tests: string[]; fu
   return { tests: [...tests], fullSuite };
 }
 
+function buildWebUi(): boolean {
+  const result = spawnSync('pnpm', ['build:web'], { cwd: ROOT, stdio: 'inherit' });
+  return result.status === 0;
+}
+
 function runTests(tsFiles: readonly string[]): boolean {
   const { tests, fullSuite } = collectAffectedTests(tsFiles);
+  if (tests.length === 0 && !fullSuite) {
+    console.log('No related unit tests to run.');
+    return true;
+  }
+
+  if (!buildWebUi()) return false;
 
   if (fullSuite) {
     console.log('Changed source file has no dedicated test; running the full unit test suite.');
     const result = spawnSync(process.execPath, ['--test', 'src/**/*.test.ts'], { cwd: ROOT, stdio: 'inherit' });
     return result.status === 0;
-  }
-
-  if (tests.length === 0) {
-    console.log('No related unit tests to run.');
-    return true;
   }
 
   console.log(`Running affected unit tests: ${tests.join(', ')}`);

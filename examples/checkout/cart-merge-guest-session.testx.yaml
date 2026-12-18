@@ -1,0 +1,16 @@
+schema: testx/case@1
+id: 6a52dbad-b606-4ad7-8e4d-900ebe711cff
+title: A guest cart is merged into the account cart after signing in
+status: draft
+priority: P3
+tags:
+  - cart
+  - checkout
+steps:
+  - action: Add two items to the cart while signed out
+    expect: The cart badge shows 2
+  - action: Sign in with an account whose cart already holds one item
+    expect: Merge both carts and show a badge of 3
+    note: The same item must be summed by quantity, not duplicated as a second line
+meta:
+  risk: medium

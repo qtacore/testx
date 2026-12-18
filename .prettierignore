@@ -1,6 +1,7 @@
 node_modules/
 dist/
 coverage/
+.testx/
 pnpm-lock.yaml
 *.testx.yaml
 !.testx.yaml

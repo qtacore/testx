@@ -1,0 +1,28 @@
+schema: testx/case@1
+id: 1286038c-ad47-45fd-be32-de34fe0c6537
+title: 上传超过大小限制的头像时给出明确提示
+status: draft
+priority: P2
+owner: profile-qa
+tags:
+  - boundary
+  - profile
+  - upload
+description: 校验头像上传的体积与格式边界提示，草稿状态用于评审中补充错误文案。
+preconditions:
+  - 用户已登录并进入“个人资料”编辑页
+  - 准备一张 3 MB 的 PNG 图片 avatar-large.png
+steps:
+  - action: 点击头像区域的“更换头像”并选择 avatar-large.png
+    expect: 客户端拦截上传，并提示“图片大小不能超过 2 MB”
+  - action: 改选一张 300 KB 的 JPG 图片并保存
+    expect: 上传成功，头像立即更新为所选图片
+meta:
+  version: '2.4'
+  risk: low
+  platform:
+    - web
+    - ios
+  jira:
+    key: PROJ-5044
+    type: task

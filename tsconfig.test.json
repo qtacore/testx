@@ -5,5 +5,5 @@
     "rootDir": "."
   },
   "include": ["src", "e2e"],
-  "exclude": []
+  "exclude": ["src/testxify/web"]
 }

@@ -1,0 +1,24 @@
+schema: testx/case@1
+id: 835b3ee3-2ca4-4251-8b62-77ebcb6a479f
+title: Keyword search returns matching items and highlights the query term
+status: active
+priority: P1
+owner: search.qa
+tags:
+  - search
+  - smoke
+preconditions:
+  - The index contains 3 items whose names contain keyboard
+steps:
+  - action: Type keyboard in the search box and submit
+    expect: Show 3 results and highlight the term in every result title
+  - action: Clear the query and submit an empty search
+    expect: Show all items without an error
+meta:
+  requirement: PROJ-3301
+  platform:
+    - web
+    - api
+  search-query:
+    text: keyboard
+    sort: relevance

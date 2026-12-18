@@ -5,3 +5,9 @@ dist/
 
 # Local scratch scripts
 /tmp/
+
+# npx skills managed skills
+.agents/skills/design-taste-frontend
+
+# Local agent workspace settings
+.codebuddy
