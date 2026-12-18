@@ -4,7 +4,7 @@ An AI-agent-friendly test management tool built on **test cases as code**.
 
 Cases and plans live in the repository as structured files (TestX DSL), making them naturally decentralized, Git-versionable, and readable, writable, and self-validating for AI coding agents.
 
-Current stage: DSL v0 + `testx` CLI (validate / fmt / show / schema / new case).
+Current stage: DSL v0 + `testx` CLI (validate / fmt / show / schema / new case / diff / merge-driver).
 
 ## Environment
 
@@ -37,6 +37,7 @@ schema/dir@1.schema.json      # Directory metadata/config JSON Schema (single so
 src/                          # CLI and core library; unit tests are colocated as *.test.ts
 examples/**/*.testx.yaml      # sample cases, one case per file
 **/.testx.yaml                # directory metadata/config; the outermost one marks the repo root
+.gitattributes                # registers *.testx.yaml with the testx merge driver
 scripts/pre-commit-check.ts   # staged-file formatting, lint, and related unit tests
 .githooks/pre-commit          # git hook entry point
 tools/lint/                   # isolated ESLint toolchain (see Environment)
@@ -109,14 +110,35 @@ testx validate [path...] [--format=json]   # profile / schema / semantic / repos
 testx fmt [path...] [--check]              # canonical formatting; --check only reports
 testx show <case id> [--brief] [--format=json]
 testx new case --title=<title> [--dir=examples/auth] [--id=<uuid>] [--tag=auth] [--priority=P1]
+testx diff <base>..<head> [--format=json]  # semantic diff between two Git revisions
+testx merge-driver <base> <ours> <theirs>  # Git merge driver entry point
 testx schema [case|dir]                    # print JSON Schema
 ```
 
-Exit codes: `0` success; `1` validation failed or `--check` found differences; `2` usage or runtime error.
+Exit codes: `0` success; `1` validation failed, `--check` found differences, or a merge driver reported conflicts; `2` usage or runtime error.
 
 ### What `fmt` does
 
 Fixes field order, fixes step field order, sorts tags, normalizes flow style to block style, unifies indentation and line breaks, and disables auto line wrapping. The goal is that changes without semantic differences produce no diff. Comments are preserved; before writing back, the output is re-parsed and compared value-by-value with the original data, and the change is discarded on mismatch.
+
+## Semantic diff and merge
+
+`testx diff <base>..<head>` reads case files at both Git revisions and emits a semantic diff; `--format=json` returns a stable structure with `added`, `removed`, `modified`, and `formatOnly` arrays plus a `summary`. Modified entries report field changes, tag additions/removals, step changes (`added` / `removed` / `modified` / `reordered`), and `fromFile` when a case id moved to a different path. `base...head` resolves `base` to the merge-base commit. Formatting-only differences are listed separately and never reported as semantic changes.
+
+`testx merge-driver %O %A %B` implements a three-way field-level merge for Git:
+
+- Top-level fields and step fields merge per key; both sides changing the same field differently is a conflict.
+- `tags` merge as a three-way set.
+- `steps` merge by position; edits to different steps or different fields of the same step merge cleanly, while conflicting edits, conflicting insertions, or deletion-versus-edits at the same position are conflicts.
+- Formatting-only differences never conflict, and clean output is canonically formatted.
+- On conflict, non-conflicting changes are merged, conflicting fields keep ours, conflicts are reported with case id, path, step index, and field (JSON with `--format=json`), and the driver exits 1 so Git marks the file conflicted.
+
+Clean merges pass `validate` and `fmt --check`. Enable the driver once per clone (the repository already ships `.gitattributes` with `*.testx.yaml merge=testx`):
+
+```bash
+git config merge.testx.name "TestX field-level merge"
+git config merge.testx.driver "testx merge-driver %O %A %B"
+```
 
 ### Error codes
 
@@ -168,9 +190,8 @@ Files fixed by formatting or lint are re-staged automatically; the commit is blo
 
 ## Roadmap
 
-1. Structured merge (`testx merge-driver`) and semantic diff view
-2. `testxify`: zero-build visualization and review view
-3. Test plans and reference integrity validation
-4. Agent skills and migration importers
+1. `testxify`: zero-build visualization and review view
+2. Test plans and reference integrity validation
+3. Agent skills and migration importers
 
 See [docs/plan.md](docs/plan.md) for the detailed plan, decisions, and acceptance criteria.

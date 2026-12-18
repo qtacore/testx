@@ -29,6 +29,8 @@ Use English only for code, comments, documentation, CLI messages, test data, and
 - `schema/dir@1.schema.json` - single source of truth for `.testx.yaml` directory metadata/config.
 - `examples/**/*.testx.yaml` - sample cases, one case per file.
 - `.testx.yaml` - directory metadata/config (`title`, `description`, optional `meta` namespace schemas); must declare `schema: testx/dir@1` and is validated by `schema/dir@1.schema.json`. Every `.testx.yaml` marks its directory as a case directory, and the outermost one marks the repository root.
+- `src/diff.ts`, `src/merge.ts`, `src/git.ts` - semantic diff, three-way merge, and Git revision adapter used by `testx diff` / `testx merge-driver`.
+- `.gitattributes` - registers `*.testx.yaml` with the `testx` Git merge driver.
 - `scripts/pre-commit-check.ts` - pre-commit check for changed files; invoked by `.githooks/pre-commit`.
 - `tools/lint/` - isolated lint toolchain pinned to TypeScript 5.9 for `typescript-eslint` (the project build uses TypeScript 7).
 

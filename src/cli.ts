@@ -12,9 +12,12 @@ import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { stringify } from 'yaml';
 import { Code, countBySeverity, renderText, sortDiagnostics, type Diagnostic } from './diagnostics.ts';
+import { diffRepos, type RepoDiff } from './diff.ts';
 import { formatSource } from './format.ts';
+import { loadCaseVersionsAtRev, parseRange, resolveRange } from './git.ts';
 import { generateId, isValidId, slugify } from './ids.ts';
-import { CASE_SUFFIX, loadRepo, relativePosix, type Repo } from './repo.ts';
+import { mergeCase, type MergeConflict } from './merge.ts';
+import { CASE_SUFFIX, findRoot, loadRepo, relativePosix, type Repo } from './repo.ts';
 import { loadSchema } from './schema.ts';
 import { readCaseFiles, validateCases } from './validate.ts';
 
@@ -39,6 +42,12 @@ Usage:
   testx new case --title=<title> [--dir=<dir>] [--id=<uuid>]
                  [--tag=<tag>]... [--priority=P0..P3] [--owner=<owner>]
       Generate a case skeleton with a fresh UUID
+
+  testx diff <base>..<head> [--format=json] [--root=<dir>]
+      Show semantic diff between two Git revisions (case, field, step, tag, format-only changes)
+
+  testx merge-driver <base> <ours> <theirs>
+      Git merge driver entry point: three-way field-level merge; exits 1 on conflict
 
   testx schema [case|dir]
       Print the JSON Schema (default: case)
@@ -291,6 +300,165 @@ function runNew(argv: string[]): number {
   return EXIT_OK;
 }
 
+function formatValue(value: unknown): string {
+  return value === undefined ? '(absent)' : JSON.stringify(value);
+}
+
+function printDiffText(spec: string, diff: RepoDiff): void {
+  process.stdout.write(`diff ${spec}\n`);
+
+  for (const item of diff.added) {
+    process.stdout.write(`added ${item.file}${item.id === undefined ? '' : ` (${item.id})`}\n`);
+  }
+  for (const item of diff.removed) {
+    process.stdout.write(`removed ${item.file}${item.id === undefined ? '' : ` (${item.id})`}\n`);
+  }
+  for (const change of diff.modified) {
+    process.stdout.write(`modified ${change.file}${change.id === undefined ? '' : ` (${change.id})`}\n`);
+    if (change.fromFile !== undefined) {
+      process.stdout.write(`  moved from ${change.fromFile}\n`);
+    }
+    for (const field of change.fields) {
+      process.stdout.write(`  ${field.field}: ${formatValue(field.from)} -> ${formatValue(field.to)}\n`);
+    }
+    if (change.tags.added.length > 0 || change.tags.removed.length > 0) {
+      const parts = [...change.tags.added.map((tag) => `+${tag}`), ...change.tags.removed.map((tag) => `-${tag}`)];
+      process.stdout.write(`  tags: ${parts.join(' ')}\n`);
+    }
+    for (const step of change.steps) {
+      switch (step.op) {
+        case 'added':
+          process.stdout.write(`  step ${step.index}: added\n`);
+          break;
+        case 'removed':
+          process.stdout.write(`  step ${step.index}: removed\n`);
+          break;
+        case 'modified':
+          for (const field of step.fields) {
+            process.stdout.write(
+              `  step ${step.index} ${field.field || 'value'}: ${formatValue(field.from)} -> ${formatValue(field.to)}\n`,
+            );
+          }
+          break;
+        case 'reordered':
+          process.stdout.write(`  step: reordered ${step.fromIndex} -> ${step.toIndex}\n`);
+          break;
+      }
+    }
+  }
+  for (const item of diff.formatOnly) {
+    process.stdout.write(`format-only ${item.file}${item.id === undefined ? '' : ` (${item.id})`}\n`);
+  }
+
+  if (
+    diff.added.length === 0 &&
+    diff.removed.length === 0 &&
+    diff.modified.length === 0 &&
+    diff.formatOnly.length === 0
+  ) {
+    process.stdout.write('✔ No semantic changes\n');
+  }
+}
+
+function runDiff(argv: string[]): number {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      format: { type: 'string' },
+      root: { type: 'string' },
+    },
+  });
+
+  const spec = positionals[0];
+  if (spec === undefined) fail('diff requires a revision range, e.g. `testx diff HEAD~1..HEAD`');
+  if (positionals.length > 1) fail('diff accepts exactly one revision range');
+  if (parseRange(spec) === undefined) fail(`invalid revision range: ${spec} (expected <base>..<head>)`);
+
+  const root = findRoot(resolveRootOption(values.root));
+  const range = resolveRange(root, spec);
+  const base = loadCaseVersionsAtRev(root, range.base);
+  const head = loadCaseVersionsAtRev(root, range.head);
+  const diff = diffRepos(base, head);
+
+  if (values.format === 'json') {
+    emitJson({
+      ok: true,
+      range: spec,
+      base: range.base,
+      head: range.head,
+      summary: {
+        added: diff.added.length,
+        removed: diff.removed.length,
+        modified: diff.modified.length,
+        formatOnly: diff.formatOnly.length,
+      },
+      added: diff.added,
+      removed: diff.removed,
+      modified: diff.modified,
+      formatOnly: diff.formatOnly,
+    });
+    return EXIT_OK;
+  }
+
+  printDiffText(spec, diff);
+  return EXIT_OK;
+}
+
+function renderConflicts(conflicts: readonly MergeConflict[]): string {
+  return conflicts
+    .map((conflict) => {
+      const where = [
+        conflict.caseId === undefined ? undefined : `case ${conflict.caseId}`,
+        conflict.path || undefined,
+        conflict.field === undefined ? undefined : `field ${conflict.field}`,
+      ]
+        .filter((part): part is string => part !== undefined)
+        .join(' ');
+      return `conflict ${where}: base=${formatValue(conflict.base)} ours=${formatValue(conflict.ours)} theirs=${formatValue(conflict.theirs)}`;
+    })
+    .join('\n');
+}
+
+function runMergeDriver(argv: string[]): number {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      format: { type: 'string' },
+    },
+  });
+
+  if (positionals.length !== 3) {
+    fail('merge-driver requires exactly three file arguments: <base> <ours> <theirs>');
+  }
+  const [basePath, oursPath, theirsPath] = positionals as [string, string, string];
+  const baseSource = readFileSync(basePath, 'utf8');
+  const oursSource = readFileSync(oursPath, 'utf8');
+  const theirsSource = readFileSync(theirsPath, 'utf8');
+
+  const result = mergeCase(baseSource, oursSource, theirsSource, oursPath);
+  const errors = result.diagnostics.filter((diagnostic) => diagnostic.severity === 'error');
+  if (errors.length > 0) {
+    process.stderr.write(`${renderText(sortDiagnostics(errors))}\n`);
+    return EXIT_FAILED;
+  }
+
+  writeFileSync(oursPath, result.text, 'utf8');
+
+  if (result.conflicts.length > 0) {
+    if (values.format === 'json') {
+      emitJson({ ok: false, conflicts: result.conflicts });
+    } else {
+      process.stderr.write(`${renderConflicts(result.conflicts)}\n`);
+    }
+    return EXIT_FAILED;
+  }
+
+  if (values.format === 'json') emitJson({ ok: true, conflicts: [] });
+  return EXIT_OK;
+}
+
 function runSchema(argv: string[]): number {
   const { positionals } = parseArgs({ args: argv, allowPositionals: true, options: {} });
   const name = positionals[0] ?? 'case';
@@ -324,6 +492,10 @@ function main(): number {
       return runShow(rest);
     case 'new':
       return runNew(rest);
+    case 'diff':
+      return runDiff(rest);
+    case 'merge-driver':
+      return runMergeDriver(rest);
     case 'schema':
       return runSchema(rest);
     default:

@@ -71,6 +71,9 @@ TestX puts test cases and test plans into the repository as structured files
 | `locate.ts`      | Maps JSON Pointers back to YAML AST positions for line/column reporting                |
 | `validate.ts`    | Validation pipeline: profile -> schema -> semantic -> repository-level                 |
 | `format.ts`      | Canonical formatter with round-trip safety check                                       |
+| `diff.ts`        | Semantic diff between case versions (fields, tags, steps, format-only classification)  |
+| `merge.ts`       | Three-way field-level merge with structured conflicts and canonical output             |
+| `git.ts`         | Git revision adapter: lists and reads case files at Git revisions                      |
 | `repo.ts`        | Repository root discovery (outermost `.testx.yaml`), metadata/case file enumeration    |
 | `ids.ts`         | Case id generation and validation; title slugging                                      |
 | `diagnostics.ts` | Diagnostic model, error codes, sorting and text rendering                              |
@@ -92,42 +95,30 @@ schema, TX2xx semantics, TX9xx formatting).
   that validate reports as warnings (TX206).
 - `testx schema` — prints the JSON Schema for agents and tooling.
 - Unified `.testx.yaml` directory metadata/config validated by `schema/dir@1.schema.json` (`title`, `description`, optional inline `meta` namespace schemas); every `.testx.yaml` marks a case directory and the outermost one marks the repository root; undeclared `meta` namespaces fail validation (TX301), namespace schema violations fail with TX302, and invalid metadata/config fails with TX011. Root declarations apply globally; closer `.testx.yaml` files override for their subtree.
-- 61 tests; verified on Node 24 and Node 26.
+- 61 tests at Stage 1 completion; verified on Node 24 and Node 26.
+
+### Stage 2 — Structured merge and semantic diff (done)
+
+- `testx diff <base>..<head>` — semantic diff between two Git revisions (plus
+  `base...head` merge-base support): cases added/removed/modified, field changes,
+  tag changes, steps added/removed/modified/reordered, and `formatOnly` classified
+  separately; cross-file moves are reported via `fromFile` keyed by case `id`.
+- `testx merge-driver <base> <ours> <theirs>` registered via `.gitattributes` as
+  `*.testx.yaml merge=testx` (`.testx.yaml` metadata excluded): three-way
+  field-level merge. Tags merge as a three-way set; steps merge by position with
+  field-level merging inside a step; conflicting edits/insertions/deletions report
+  case id, path, step index, and field and exit 1. Format-only differences never
+  conflict. Clean output is canonically formatted and passes validation.
+- Conflict representation decision: non-conflicting changes are merged, conflicting
+  fields keep ours, structured conflicts are printed to stderr (JSON with
+  `--format=json`), and the driver exits 1 so Git marks the file conflicted.
+- 88 tests; verified on Node 24 and Node 26.
 
 ## Roadmap
 
-Order matters: the merge/diff engine is the differentiator and a dependency of the
-`testxify` review view, so it comes first.
+Order matters: `testxify` consumes the Stage 2 semantic diff, so it comes next.
 
-### Stage 2 — Structured merge and semantic diff (next)
-
-**Goal:** turn file-level versioning into field-level review and merging.
-
-Scope:
-
-- `testx diff <base>..<head>` emitting a semantic diff as JSON: cases added/removed,
-  field changes, steps added/removed/modified/reordered, tag changes, and
-  format-only changes classified separately.
-- `testx merge-driver %O %A %B` registered via `.gitattributes` as
-  `*.testx.yaml merge=testx`: three-way field-level merge.
-  - Tags merge as a set union.
-  - Steps merge by position in the ordered list; insertions, deletions, or conflicting edits at the same position are real conflicts.
-  - Conflicting edits to the same field, or step reordering, are real conflicts.
-  - Format-only differences never conflict.
-- Merge output is canonically formatted and passes `validate`.
-
-Acceptance criteria:
-
-- Two branches editing different steps or different tags merge cleanly without
-  conflicts.
-- Conflicting edits to the same field report case id, step index, and field.
-- Format-only changes produce no conflict and no diff.
-
-Open questions: conflict representation (YAML comments vs a sidecar file); whether
-cross-file moves are detected and reported by `id`; reusable library entry point for
-`testxify`.
-
-### Stage 3 — `testxify`
+### Stage 3 — `testxify` (next)
 
 **Goal:** zero-build visualization and review, similar in deployment to docsify.
 
@@ -199,7 +190,6 @@ Acceptance criteria:
 ## Open questions
 
 - Plan selection expression grammar and its evaluation rules.
-- Merge conflict representation for the Git merge driver.
 - Whether `testxify` ships as a separate package or as a command of the same CLI.
 - Details of the extension schema mechanism for `meta`.
 - Priority and supported formats of migration importers.
@@ -210,3 +200,6 @@ Acceptance criteria:
   `show` / `new case` / `schema` commands, repository discovery, 42 tests. Runtime floor
   set to Node >= 24 (verified on 24 and 26); package manager switched to pnpm;
   unit tests colocated with source.
+- 2026-12-18: Stage 2 delivered — unified `.testx.yaml` directory metadata/config,
+  `testx diff <base>..<head>` semantic diff, `testx merge-driver` three-way
+  field-level merge with `.gitattributes` registration, 88 tests total.
