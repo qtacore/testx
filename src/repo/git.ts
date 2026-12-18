@@ -7,8 +7,8 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import type { CaseVersion } from './diff.ts';
-import { parseProfile } from './profile.ts';
+import { parseProfile } from '../core/profile.ts';
+import type { CaseVersion } from '../diff/diff.ts';
 
 export interface DiffRange {
   base: string;

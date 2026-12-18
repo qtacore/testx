@@ -23,13 +23,19 @@ Use English only for code, comments, documentation, CLI messages, test data, and
 
 ## Code layout
 
-- `src/` - CLI and core library; unit tests are colocated as `*.test.ts`.
+- `src/` - CLI and core library, organized by layer; unit tests are colocated as `*.test.ts`:
+  - `src/cli.ts` - thin CLI entry point and command dispatch.
+  - `src/commands/` - one module per CLI command plus shared output/exit helpers.
+  - `src/core/` - DSL-neutral logic: diagnostics, YAML profile parser, schema, validation rules, canonical formatting, YAML position lookup, id helpers, and shared constants.
+  - `src/repo/` - filesystem and Git repository access: root discovery, case/metadata loading, Git revision adapter.
+  - `src/diff/` - semantic diff and three-way merge engine.
+  - `src/testxify/` - planned visualization and review view (Stage 3).
 - `src/testdata/` - YAML fixtures used by `validate.test.ts`.
 - `schema/case@1.schema.json` - single source of truth for the case format.
 - `schema/dir@1.schema.json` - single source of truth for `.testx.yaml` directory metadata/config.
 - `examples/**/*.testx.yaml` - sample cases, one case per file.
 - `.testx.yaml` - directory metadata/config (`title`, `description`, optional `meta` namespace schemas); must declare `schema: testx/dir@1` and is validated by `schema/dir@1.schema.json`. Every `.testx.yaml` marks its directory as a case directory, and the outermost one marks the repository root.
-- `src/diff.ts`, `src/merge.ts`, `src/git.ts` - semantic diff, three-way merge, and Git revision adapter used by `testx diff` / `testx merge-driver`.
+- `src/diff/diff.ts`, `src/diff/merge.ts`, `src/repo/git.ts` - semantic diff, three-way merge, and Git revision adapter used by `testx diff` / `testx merge-driver`.
 - `.gitattributes` - registers `*.testx.yaml` with the `testx` Git merge driver.
 - `scripts/pre-commit-check.ts` - pre-commit check for changed files; invoked by `.githooks/pre-commit`.
 - `tools/lint/` - isolated lint toolchain pinned to TypeScript 5.9 for `typescript-eslint` (the project build uses TypeScript 7).

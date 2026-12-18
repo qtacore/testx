@@ -13,11 +13,8 @@
 
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
-import { Code, type Diagnostic } from './diagnostics.ts';
-
-export const META_FILE = '.testx.yaml';
-export const CASE_SUFFIX = '.testx.yaml';
-export const META_NAMESPACE_PATTERN = /^[a-z][a-z0-9-]*$/;
+import { CASE_SUFFIX, META_FILE } from '../core/constants.ts';
+import { Code, type Diagnostic } from '../core/diagnostics.ts';
 
 const IGNORED_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '.testx', '.next']);
 

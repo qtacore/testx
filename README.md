@@ -34,7 +34,7 @@ The project builds with the TypeScript 7 native compiler. Because `typescript-es
 ```
 schema/case@1.schema.json     # Case JSON Schema (single source of truth)
 schema/dir@1.schema.json      # Directory metadata/config JSON Schema (single source of truth)
-src/                          # CLI and core library; unit tests are colocated as *.test.ts
+src/                          # CLI and core library by layer (commands/, core/, repo/, diff/); tests colocated
 examples/**/*.testx.yaml      # sample cases, one case per file
 **/.testx.yaml                # directory metadata/config; the outermost one marks the repo root
 .gitattributes                # registers *.testx.yaml with the testx merge driver

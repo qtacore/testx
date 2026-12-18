@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { stringify } from 'yaml';
-import { formatSource } from './format.ts';
+import { formatSource } from '../core/format.ts';
+import { parseProfile } from '../core/profile.ts';
 import { mergeCase, type MergeConflict } from './merge.ts';
-import { parseProfile } from './profile.ts';
 
 const FILE = 'cases/a.testx.yaml';
 const ID = '550e8400-e29b-41d4-a716-446655440000';

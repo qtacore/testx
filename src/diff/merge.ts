@@ -16,9 +16,9 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import { stringify } from 'yaml';
-import type { Diagnostic } from './diagnostics.ts';
-import { formatSource } from './format.ts';
-import { escapePointer, parseProfile } from './profile.ts';
+import type { Diagnostic } from '../core/diagnostics.ts';
+import { formatSource } from '../core/format.ts';
+import { escapePointer, parseProfile } from '../core/profile.ts';
 
 const STRINGIFY_OPTIONS = {
   indent: 2,

@@ -21,7 +21,7 @@ const SCHEMA_FILES: Record<string, string> = {
 export type SchemaName = keyof typeof SCHEMA_FILES;
 
 function schemaUrl(name: string): URL {
-  return new URL(`../schema/${SCHEMA_FILES[name]}`, import.meta.url);
+  return new URL(`../../schema/${SCHEMA_FILES[name]}`, import.meta.url);
 }
 
 const cache = new Map<string, Record<string, unknown>>();

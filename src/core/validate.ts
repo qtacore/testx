@@ -6,13 +6,12 @@
  * field, fix a type, or change the structure.
  */
 
-import { readFileSync } from 'node:fs';
 import type { ValidateFunction } from 'ajv';
+import { META_FILE, META_NAMESPACE_PATTERN } from './constants.ts';
 import { Code, type Diagnostic } from './diagnostics.ts';
 import { keyRangeAt, rangeAt } from './locate.ts';
-import { escapePointer, parseProfile, type ProfileParse } from './profile.ts';
-import { META_FILE, META_NAMESPACE_PATTERN, relativePosix, type Repo } from './repo.ts';
-import { compileValidator, getValidator, toViolations, type SchemaViolation } from './schema.ts';
+import { escapePointer, type ProfileParse } from './profile.ts';
+import { getValidator, toViolations, type SchemaViolation } from './schema.ts';
 
 export interface CaseRecord {
   /** POSIX path relative to the repository root */
@@ -35,90 +34,9 @@ export interface LoadedCases {
   metaScopes: MetaScope[];
 }
 
-export function readCaseFiles(repo: Repo): LoadedCases {
-  const cases: CaseRecord[] = [];
-  const diagnostics: Diagnostic[] = [...repo.diagnostics];
-
-  for (const absPath of repo.caseFiles) {
-    const file = relativePosix(repo.root, absPath);
-    let source: string;
-    try {
-      source = readFileSync(absPath, 'utf8');
-    } catch (err) {
-      diagnostics.push({
-        code: Code.ReadFailed,
-        severity: 'error',
-        message: `Failed to read file: ${(err as Error).message}`,
-        file,
-      });
-      continue;
-    }
-    const parse = parseProfile(source, file);
-    cases.push({ file, absPath, source, parse });
-  }
-
-  const metaScopes = readMetaFiles(repo, diagnostics);
-
-  return { cases, diagnostics, metaScopes };
-}
-
 function directoryOf(file: string): string {
   const slash = file.lastIndexOf('/');
   return slash === -1 ? '' : file.slice(0, slash);
-}
-
-function readMetaFiles(repo: Repo, out: Diagnostic[]): MetaScope[] {
-  const scopes: MetaScope[] = [];
-
-  for (const absPath of repo.dirMetaFiles) {
-    const file = relativePosix(repo.root, absPath);
-    let source: string;
-    try {
-      source = readFileSync(absPath, 'utf8');
-    } catch (err) {
-      out.push({
-        code: Code.ReadFailed,
-        severity: 'error',
-        message: `Failed to read metadata file: ${(err as Error).message}`,
-        file,
-      });
-      continue;
-    }
-    const parse = parseProfile(source, file);
-    out.push(...parse.diagnostics);
-    if (!parse.doc) continue;
-    out.push(...dirMetaSchemaDiagnostics(file, parse));
-
-    const namespaces = new Map<string, ValidateFunction>();
-    if (isRecord(parse.data)) {
-      const meta = parse.data['meta'];
-      if (isRecord(meta)) {
-        for (const [namespace, definition] of Object.entries(meta)) {
-          if (!META_NAMESPACE_PATTERN.test(namespace)) continue;
-          if (!isRecord(definition)) continue;
-
-          const schema = definition['schema'];
-          if (!isRecord(schema)) continue;
-
-          try {
-            namespaces.set(namespace, compileValidator(schema));
-          } catch (err) {
-            out.push({
-              code: Code.DirMetaInvalid,
-              severity: 'error',
-              message: `Invalid JSON Schema for meta namespace \`${namespace}\`: ${err instanceof Error ? err.message : String(err)}`,
-              file,
-              path: `/meta/${escapePointer(namespace)}/schema`,
-            });
-          }
-        }
-      }
-    }
-
-    scopes.push({ dir: directoryOf(file), namespaces });
-  }
-
-  return scopes;
 }
 
 function dirMetaHint(violation: SchemaViolation): string | undefined {
@@ -138,7 +56,7 @@ function dirMetaHint(violation: SchemaViolation): string | undefined {
   }
 }
 
-function dirMetaSchemaDiagnostics(file: string, parse: ProfileParse): Diagnostic[] {
+export function validateDirMeta(file: string, parse: ProfileParse): Diagnostic[] {
   const validate = getValidator('dir');
   if (validate(parse.data)) return [];
 
@@ -455,8 +373,4 @@ export function validateCases(loaded: LoadedCases): ValidationResult {
   diagnostics.push(...repoDiagnostics(loaded.cases));
 
   return { diagnostics, cases: loaded.cases };
-}
-
-export function validateRepo(repo: Repo): ValidationResult {
-  return validateCases(readCaseFiles(repo));
 }

@@ -21,8 +21,8 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
 import * as prettier from 'prettier';
-import { renderText } from '../src/diagnostics.ts';
-import { formatSource } from '../src/format.ts';
+import { renderText } from '../src/core/diagnostics.ts';
+import { formatSource } from '../src/core/format.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const STYLE_FILE = /\.(md|ts|yaml|yml)$/;

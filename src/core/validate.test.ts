@@ -4,11 +4,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'node:test';
+import { loadRepo } from '../repo/repo.ts';
+import { readCaseFiles } from '../repo/load.ts';
 import { Code, type Diagnostic } from './diagnostics.ts';
-import { loadRepo } from './repo.ts';
-import { readCaseFiles, validateCases } from './validate.ts';
+import { validateCases } from './validate.ts';
 
-const TESTDATA = fileURLToPath(new URL('./testdata/', import.meta.url));
+const TESTDATA = fileURLToPath(new URL('../testdata/', import.meta.url));
 
 function fixture(name: string): string {
   return readFileSync(join(TESTDATA, name), 'utf8');

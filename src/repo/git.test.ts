@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'node:test';
-import { formatSource } from './format.ts';
+import { formatSource } from '../core/format.ts';
+import { parseProfile } from '../core/profile.ts';
 import { parseRange } from './git.ts';
-import { parseProfile } from './profile.ts';
 
-const CLI = fileURLToPath(new URL('./cli.ts', import.meta.url));
+const CLI = fileURLToPath(new URL('../cli.ts', import.meta.url));
 
 const ID_A = '550e8400-e29b-41d4-a716-446655440000';
 const ID_B = '550e8400-e29b-41d4-a716-446655440001';

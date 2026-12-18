@@ -61,22 +61,25 @@ TestX puts test cases and test plans into the repository as structured files
 
 ## Architecture (as built in v0)
 
-`src/` is organized by layer; unit tests are colocated as `*.test.ts`.
+`src/` is organized by layer; unit tests are colocated as `*.test.ts`. Dependencies point inward: `cli.ts -> commands -> core / repo / diff`; `core` has no filesystem, repository, or CLI dependencies.
 
-| Module           | Responsibility                                                                         |
-| ---------------- | -------------------------------------------------------------------------------------- |
-| `cli.ts`         | Command dispatch, output formatting, exit codes                                        |
-| `profile.ts`     | TestX YAML Profile parser (strict subset, returns diagnostics with positions)          |
-| `schema.ts`      | Loads the JSON Schema, compiles it with ajv, maps violations to stable codes and hints |
-| `locate.ts`      | Maps JSON Pointers back to YAML AST positions for line/column reporting                |
-| `validate.ts`    | Validation pipeline: profile -> schema -> semantic -> repository-level                 |
-| `format.ts`      | Canonical formatter with round-trip safety check                                       |
-| `diff.ts`        | Semantic diff between case versions (fields, tags, steps, format-only classification)  |
-| `merge.ts`       | Three-way field-level merge with structured conflicts and canonical output             |
-| `git.ts`         | Git revision adapter: lists and reads case files at Git revisions                      |
-| `repo.ts`        | Repository root discovery (outermost `.testx.yaml`), metadata/case file enumeration    |
-| `ids.ts`         | Case id generation and validation; title slugging                                      |
-| `diagnostics.ts` | Diagnostic model, error codes, sorting and text rendering                              |
+| Module                | Responsibility                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `cli.ts`              | Thin entry point: help/version, command dispatch, exit codes                                                                         |
+| `commands/*.ts`       | One module per CLI command (`validate`, `fmt`, `show`, `new-case`, `diff`, `merge-driver`, `schema`) plus shared output/exit helpers |
+| `core/profile.ts`     | TestX YAML Profile parser (strict subset, returns diagnostics with positions)                                                        |
+| `core/schema.ts`      | Loads the JSON Schema, compiles it with ajv, maps violations to stable codes and hints                                               |
+| `core/locate.ts`      | Maps JSON Pointers back to YAML AST positions for line/column reporting                                                              |
+| `core/validate.ts`    | Validation rules pipeline: profile -> schema -> semantic -> repository-level checks                                                  |
+| `core/format.ts`      | Canonical formatter with round-trip safety check                                                                                     |
+| `core/ids.ts`         | Case id generation and validation; title slugging                                                                                    |
+| `core/diagnostics.ts` | Diagnostic model, error codes, sorting and text rendering                                                                            |
+| `core/constants.ts`   | Shared file names, suffixes, and namespace patterns                                                                                  |
+| `repo/repo.ts`        | Repository root discovery (outermost `.testx.yaml`), metadata/case file enumeration                                                  |
+| `repo/load.ts`        | Loads case files and metadata scopes from the repository                                                                             |
+| `repo/git.ts`         | Git revision adapter: lists and reads case files at Git revisions                                                                    |
+| `diff/diff.ts`        | Semantic diff between case versions (fields, tags, steps, format-only classification)                                                |
+| `diff/merge.ts`       | Three-way field-level merge with structured conflicts and canonical output                                                           |
 
 Validation layers are strict: a file that fails the profile layer is not passed to later
 layers, and each layer owns a disjoint set of error codes (TX0xx profile/config, TX1xx

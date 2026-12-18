@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { parseProfile } from '../core/profile.ts';
 import { diffCaseVersions, diffRepos, hasSemanticChanges, type CaseVersion } from './diff.ts';
-import { parseProfile } from './profile.ts';
 
 const ID = '550e8400-e29b-41d4-a716-446655440000';
 
