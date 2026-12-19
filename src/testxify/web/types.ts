@@ -62,15 +62,27 @@ export interface CaseDiff {
   steps: StepChange[];
 }
 
+export interface DiffCaseRef extends CaseRef {
+  /** Parsed case data: head for added/format-only entries, base for removed entries */
+  data?: CaseData;
+}
+
+export interface DiffCaseChange extends CaseDiff {
+  /** Parsed case data at the base revision */
+  base?: CaseData;
+  /** Parsed case data at the head revision */
+  head?: CaseData;
+}
+
 export interface DiffResponse {
   ok: boolean;
   error?: string;
   base: string;
   head: string;
-  added?: CaseRef[];
-  removed?: CaseRef[];
-  modified?: CaseDiff[];
-  formatOnly?: CaseRef[];
+  added?: DiffCaseRef[];
+  removed?: DiffCaseRef[];
+  modified?: DiffCaseChange[];
+  formatOnly?: DiffCaseRef[];
 }
 
 export type View = 'browse' | 'review';

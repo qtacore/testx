@@ -22,8 +22,7 @@ const en = {
     },
     review: {
       title: 'Review diff',
-      description:
-        'Compare semantic changes between two Git revisions, including coverage, field edits, and formatting-only changes.',
+      description: 'Review changed cases in a case tree and inspect added, removed, and edited cases in the case view.',
     },
     actions: {
       loadAllCases: 'Load all cases',
@@ -90,7 +89,7 @@ const en = {
       },
       review: {
         title: 'Review',
-        text: 'See coverage changes, field edits, step changes, and formatting-only diffs.',
+        text: 'See added, removed, and edited cases in the changed case tree and case view.',
       },
     },
     meta: {
@@ -122,10 +121,11 @@ const en = {
       emptyRange: 'Enter a revision range such as HEAD~1..HEAD',
       requestFailed: 'Request failed with HTTP {{status}}',
     },
-    summary: {
+    summaryFilterLabel: 'Filter changed cases by status',
+    kind: {
       added: 'Added',
-      removed: 'Removed',
       modified: 'Modified',
+      removed: 'Removed',
       formatOnly: 'Format-only',
     },
     resolvedRange: 'Resolved range: {{base}} .. {{head}}',
@@ -133,32 +133,28 @@ const en = {
       title: 'No changes found',
       description: 'No case additions, removals, edits, or formatting-only changes.',
     },
-    coverage: {
-      title: 'Coverage changes',
-      noAdded: 'No cases added',
-      noRemoved: 'No cases removed',
+    tree: {
+      label: 'Changed case tree',
+      title: 'Changed cases',
+      clearFilter: 'Show all',
+      noMatches: 'No changed cases in this category.',
     },
-    modified: {
-      title: 'Modified cases',
-      empty: 'No modified cases.',
+    detail: {
+      label: 'Case change detail',
+      movedFrom: 'Moved from {{file}}',
     },
-    formatOnly: {
-      title: 'Format-only changes',
-      empty: 'No formatting-only changes.',
-      note: 'These files changed without semantic differences and do not affect coverage or case behavior.',
+    caseDiff: {
+      addedNote: 'This case was added in this revision range.',
+      removedNote: 'This case was removed in this revision range.',
+      formatOnlyNote: 'Only formatting changed for this case; there are no semantic differences.',
+      stepAdded: 'Added step',
+      stepRemoved: 'Removed step',
+      stepModified: 'Modified step',
+      stepMoved: 'Moved from step {{index}}',
+      otherChanges: 'Other changes',
     },
     change: {
-      field: 'field {{field}}',
-      tags: 'tags',
-      stepAdded: 'step {{index}} added',
-      stepRemoved: 'step {{index}} removed',
-      stepField: 'step {{index}} {{field}}',
-      value: 'value',
-      stepReordered: 'step reordered',
-      step: 'step {{index}}',
-      stepChange: 'step change',
-      movedFrom: 'moved from {{file}}',
-      noFields: 'No detailed field changes.',
+      value: 'Value',
     },
   },
 } as const;

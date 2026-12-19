@@ -227,26 +227,38 @@ steps:
       const diff = (await res.json()) as {
         ok: boolean;
         summary: { added: number; removed: number; modified: number; formatOnly: number };
-        added: { id?: string; file: string }[];
-        removed: { id?: string; file: string }[];
+        added: { id?: string; file: string; data?: Record<string, unknown> }[];
+        removed: { id?: string; file: string; data?: Record<string, unknown> }[];
         modified: {
           id?: string;
           file: string;
+          base?: Record<string, unknown>;
+          head?: Record<string, unknown>;
           fields: { field: string; from?: unknown; to?: unknown }[];
           tags: { added: string[]; removed: string[] };
           steps: { op: string; index?: number; field?: string }[];
         }[];
-        formatOnly: { id?: string; file: string }[];
+        formatOnly: { id?: string; file: string; data?: Record<string, unknown> }[];
       };
 
       assert.equal(diff.ok, true);
       assert.deepEqual(diff.summary, { added: 1, removed: 1, modified: 1, formatOnly: 1 });
-      assert.deepEqual(diff.added, [{ id: ID_ADD, file: 'cases/added.testx.yaml' }]);
-      assert.deepEqual(diff.removed, [{ id: ID_REMOVE, file: 'cases/remove.testx.yaml' }]);
-      assert.deepEqual(diff.formatOnly, [{ id: ID_FORMAT, file: 'cases/format.testx.yaml' }]);
+      assert.deepEqual(diff.added, [{ id: ID_ADD, file: 'cases/added.testx.yaml', data: diff.added[0]!.data }]);
+      assert.deepEqual(diff.removed, [{ id: ID_REMOVE, file: 'cases/remove.testx.yaml', data: diff.removed[0]!.data }]);
+      assert.deepEqual(diff.formatOnly, [
+        { id: ID_FORMAT, file: 'cases/format.testx.yaml', data: diff.formatOnly[0]!.data },
+      ]);
+      assert.equal(diff.added[0]!.data?.['title'], 'Added case');
+      assert.equal(diff.removed[0]!.data?.['title'], 'Remove me');
+      assert.equal(diff.formatOnly[0]!.data?.['title'], 'Format me');
 
       const change = diff.modified[0]!;
       assert.equal(change.id, ID_CHANGE);
+      assert.equal(change.base?.['title'], 'Checkout');
+      assert.equal(change.base?.['priority'], 'P2');
+      assert.equal(change.head?.['title'], 'Checkout updated');
+      assert.equal(change.head?.['priority'], 'P1');
+      assert.equal((change.head?.['steps'] as unknown[] | undefined)?.length, 3);
       assert.ok(change.fields.some((field) => field.field === 'title' && field.to === 'Checkout updated'));
       assert.deepEqual(change.tags, { added: ['new'], removed: ['old'] });
       assert.ok(change.steps.some((step) => step.op === 'modified' && step.index === 0));

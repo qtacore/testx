@@ -12,7 +12,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { diffRepos } from '../diff/diff.ts';
+import { diffRepos, type CaseVersion } from '../diff/diff.ts';
 import { loadCaseVersionsAtRev, parseRange, resolveRange } from '../repo/git.ts';
 import { buildRepoIndexAt } from './index.ts';
 
@@ -123,6 +123,12 @@ function handleFileApi(root: string, res: ServerResponse, url: URL): void {
   }
 }
 
+function versionsByFile(versions: ReadonlyMap<string, CaseVersion>): Map<string, CaseVersion> {
+  const byFile = new Map<string, CaseVersion>();
+  for (const version of versions.values()) byFile.set(version.file, version);
+  return byFile;
+}
+
 function handleDiffApi(root: string, res: ServerResponse, url: URL): void {
   const spec = (url.searchParams.get('range') ?? '').trim();
   if (spec === '') {
@@ -139,6 +145,8 @@ function handleDiffApi(root: string, res: ServerResponse, url: URL): void {
     const base = loadCaseVersionsAtRev(root, range.base);
     const head = loadCaseVersionsAtRev(root, range.head);
     const diff = diffRepos(base, head);
+    const baseByFile = versionsByFile(base);
+    const headByFile = versionsByFile(head);
     sendJson(res, 200, {
       ok: true,
       range: spec,
@@ -150,10 +158,27 @@ function handleDiffApi(root: string, res: ServerResponse, url: URL): void {
         modified: diff.modified.length,
         formatOnly: diff.formatOnly.length,
       },
-      added: diff.added,
-      removed: diff.removed,
-      modified: diff.modified,
-      formatOnly: diff.formatOnly,
+      added: diff.added.map((ref) => {
+        const version = headByFile.get(ref.file);
+        return version === undefined ? ref : { ...ref, data: version.data };
+      }),
+      removed: diff.removed.map((ref) => {
+        const version = baseByFile.get(ref.file);
+        return version === undefined ? ref : { ...ref, data: version.data };
+      }),
+      modified: diff.modified.map((change) => {
+        const baseVersion = baseByFile.get(change.fromFile ?? change.file);
+        const headVersion = headByFile.get(change.file);
+        return {
+          ...change,
+          ...(baseVersion === undefined ? {} : { base: baseVersion.data }),
+          ...(headVersion === undefined ? {} : { head: headVersion.data }),
+        };
+      }),
+      formatOnly: diff.formatOnly.map((ref) => {
+        const version = headByFile.get(ref.file);
+        return version === undefined ? ref : { ...ref, data: version.data };
+      }),
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

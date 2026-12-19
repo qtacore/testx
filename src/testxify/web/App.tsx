@@ -493,6 +493,7 @@ export default function App() {
           ) : (
             <section id="review-view" className="view" role="tabpanel" aria-labelledby="tab-review">
               <DiffReview
+                index={index}
                 range={diffRange}
                 onRangeChange={setDiffRange}
                 onSubmit={handleDiffSubmit}

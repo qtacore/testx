@@ -25,7 +25,7 @@ const zhCN: TranslationShape<typeof en> = {
     },
     review: {
       title: '审查差异',
-      description: '比较两个 Git 修订之间的语义变更，包括覆盖情况、字段编辑和仅格式变更。',
+      description: '在变更用例树中查看新增、删除和修改的用例，并以用例视图检视具体变更。',
     },
     actions: {
       loadAllCases: '加载全部用例',
@@ -92,7 +92,7 @@ const zhCN: TranslationShape<typeof en> = {
       },
       review: {
         title: '审查',
-        text: '查看覆盖变更、字段编辑、步骤变更以及仅格式差异。',
+        text: '在变更用例树和用例视图中查看新增、删除与修改的用例。',
       },
     },
     meta: {
@@ -124,43 +124,40 @@ const zhCN: TranslationShape<typeof en> = {
       emptyRange: '请输入修订范围，例如 HEAD~1..HEAD',
       requestFailed: '请求失败，HTTP {{status}}',
     },
-    summary: {
+    summaryFilterLabel: '按变更状态筛选用例',
+    kind: {
       added: '新增',
-      removed: '移除',
       modified: '修改',
+      removed: '删除',
       formatOnly: '仅格式',
     },
     resolvedRange: '解析后的范围：{{base}} .. {{head}}',
     empty: {
       title: '未发现变更',
-      description: '没有用例新增、移除、编辑或仅格式变更。',
+      description: '没有用例新增、删除、编辑或仅格式变更。',
     },
-    coverage: {
-      title: '覆盖变更',
-      noAdded: '没有新增用例',
-      noRemoved: '没有移除用例',
+    tree: {
+      label: '变更用例树',
+      title: '变更用例',
+      clearFilter: '显示全部',
+      noMatches: '此分类下没有变更用例。',
     },
-    modified: {
-      title: '修改的用例',
-      empty: '没有被修改的用例。',
+    detail: {
+      label: '用例变更详情',
+      movedFrom: '移动自 {{file}}',
     },
-    formatOnly: {
-      title: '仅格式变更',
-      empty: '没有仅格式变更。',
-      note: '这些文件发生了变更但没有语义差异，不影响覆盖率或用例行为。',
+    caseDiff: {
+      addedNote: '该用例在此修订范围内被新增。',
+      removedNote: '该用例在此修订范围内被删除。',
+      formatOnlyNote: '该用例仅格式发生变化，没有语义差异。',
+      stepAdded: '新增步骤',
+      stepRemoved: '删除步骤',
+      stepModified: '修改步骤',
+      stepMoved: '从步骤 {{index}} 移入',
+      otherChanges: '其他变更',
     },
     change: {
-      field: '字段 {{field}}',
-      tags: '标签',
-      stepAdded: '新增步骤 {{index}}',
-      stepRemoved: '移除步骤 {{index}}',
-      stepField: '步骤 {{index}} {{field}}',
       value: '值',
-      stepReordered: '步骤重排',
-      step: '步骤 {{index}}',
-      stepChange: '步骤变更',
-      movedFrom: '移动自 {{file}}',
-      noFields: '没有详细的字段变更。',
     },
   },
 };
