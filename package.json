@@ -1,6 +1,6 @@
 {
   "name": "@qtacore/testx",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "TestX - AI-agent-friendly test-case-as-code tool (TestX DSL + testx CLI)",
   "license": "Apache-2.0",
   "repository": {
