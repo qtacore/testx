@@ -8,8 +8,8 @@ export interface IndexedDirectory {
 
 export interface RepoIndex {
   schema: string;
-  generatedAt: string;
-  rootName: string;
+  /** Only present when the index was built by the local server */
+  rootName?: string;
   dirs: Record<string, IndexedDirectory>;
 }
 

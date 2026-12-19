@@ -4,13 +4,15 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import {
+  INDEX_DIR,
+  INDEX_FILENAME,
   INDEX_SCHEMA,
   buildRepoIndex,
-  indexFilePath,
+  buildRepoIndexAt,
+  checkRepoIndex,
   indexStats,
-  loadRepoIndex,
-  readCachedIndex,
   writeRepoIndex,
+  type RepoIndex,
 } from './index.ts';
 
 function workspace(dirs: string[], files: Record<string, string>): string {
@@ -65,7 +67,6 @@ describe('testxify repository index', () => {
     const { root, index } = buildRepoIndex(dir);
     assert.equal(root, dir);
     assert.equal(index.schema, INDEX_SCHEMA);
-    assert.ok(!Number.isNaN(Date.parse(index.generatedAt)));
     assert.equal(index.rootName, dir.split('/').pop());
     assert.equal(index.dirs['']!.title, 'Root project');
     assert.equal(index.dirs['']!.description, 'All tests');
@@ -83,35 +84,57 @@ describe('testxify repository index', () => {
     assert.deepEqual(indexStats(index), { directories: 4, cases: 3 });
   });
 
-  it('writes and reads the optional .testx/index.json cache', () => {
+  it('builds an index for an explicit repository root', () => {
     const dir = workspace(dirs, {
       '.testx.yaml': ROOT_META,
       'cases/a.testx.yaml': CASE,
     });
 
-    const written = writeRepoIndex(dir);
-    const cacheFile = indexFilePath(dir);
-    const onDisk = JSON.parse(readFileSync(cacheFile, 'utf8')) as { schema: string; dirs: Record<string, unknown> };
-    assert.equal(onDisk.schema, INDEX_SCHEMA);
-    assert.deepEqual(onDisk.dirs, written.index.dirs);
-    assert.deepEqual(readCachedIndex(dir), written.index);
-    assert.deepEqual(loadRepoIndex(dir).index, written.index);
+    const { root, index } = buildRepoIndexAt(dir);
+    assert.equal(root, dir);
+    assert.equal(index.schema, INDEX_SCHEMA);
+    assert.deepEqual(index.dirs['cases']!.cases, ['cases/a.testx.yaml']);
   });
 
-  it('ignores an invalid cache and falls back to scanning the repository', () => {
+  it('writes a deterministic index file and detects staleness', () => {
     const dir = workspace(dirs, {
       '.testx.yaml': ROOT_META,
-      'cases/a.testx.yaml': CASE,
-      '.testx/index.json': '{not json',
+      'auth/.testx.yaml': AUTH_META,
+      'auth/login.testx.yaml': CASE,
     });
 
-    assert.equal(readCachedIndex(dir), undefined);
-    const loaded = loadRepoIndex(dir);
-    assert.equal(loaded.index.schema, INDEX_SCHEMA);
-    assert.deepEqual(loaded.index.dirs['cases']!.cases, ['cases/a.testx.yaml']);
+    const first = writeRepoIndex(dir);
+    assert.equal(first.path, join(dir, INDEX_DIR, INDEX_FILENAME));
+    assert.equal(first.changed, true);
 
-    writeFileSync(join(dir, '.testx', 'index.json'), JSON.stringify({ schema: 'wrong' }), 'utf8');
-    assert.equal(readCachedIndex(dir), undefined);
-    assert.deepEqual(loadRepoIndex(dir).index.dirs['cases']!.cases, ['cases/a.testx.yaml']);
+    const text = readFileSync(first.path, 'utf8');
+    assert.ok(!text.includes('generatedAt'), 'the written index must not carry a timestamp');
+    assert.ok(!text.includes('rootName'), 'the written index must not depend on the checkout directory name');
+    const parsed = JSON.parse(text) as RepoIndex;
+    assert.equal(parsed.schema, INDEX_SCHEMA);
+    assert.equal(parsed.dirs['']!.title, 'Root project');
+    assert.deepEqual(parsed.dirs['']!.dirs, ['auth']);
+    assert.deepEqual(parsed.dirs['auth']!.cases, ['auth/login.testx.yaml']);
+
+    const second = writeRepoIndex(dir);
+    assert.equal(second.changed, false);
+    assert.equal(readFileSync(first.path, 'utf8'), text);
+    assert.deepEqual(checkRepoIndex(dir), { path: first.path, status: 'current' });
+
+    writeFileSync(
+      join(dir, 'auth/logout.testx.yaml'),
+      CASE.replace('991ed8ae-07fd-47f7-aaa0-5159454bae0b', '991ed8ae-07fd-47f7-aaa0-5159454bae0e'),
+      'utf8',
+    );
+    assert.equal(checkRepoIndex(dir).status, 'stale');
+
+    const third = writeRepoIndex(dir);
+    assert.equal(third.changed, true);
+    assert.deepEqual(checkRepoIndex(dir), { path: first.path, status: 'current' });
+  });
+
+  it('reports a missing index file', () => {
+    const dir = workspace(dirs, { '.testx.yaml': ROOT_META });
+    assert.equal(checkRepoIndex(dir).status, 'missing');
   });
 });

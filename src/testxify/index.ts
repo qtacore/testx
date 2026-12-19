@@ -3,17 +3,25 @@
  *
  * The index is a lightweight, tree-shaped listing of directories and case
  * files. Case contents stay untouched: the browser fetches and parses them
- * on demand. An optional `.testx/index.json` cache can be written with
- * `testx testxify index` and is used automatically when present.
+ * on demand.
+ *
+ * `testx testxify index` writes the portable form of this index to
+ * `.testx/index.json` so that a static frontend (for example the CDN bundle
+ * embedded in a repository's `index.html`) can list the cases without a
+ * server. The written file is deterministic: its content depends only on the
+ * repository state, never on the machine or the time of generation.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { parseProfile } from '../core/profile.ts';
 import { findRoot, loadRepo, relativePosix } from '../repo/repo.ts';
 
 export const INDEX_SCHEMA = 'testx/index@1';
+
+/** Directory holding generated testx artifacts inside a repository */
 export const INDEX_DIR = '.testx';
+/** File name of the generated repository index */
 export const INDEX_FILENAME = 'index.json';
 
 export interface IndexedDirectory {
@@ -29,9 +37,12 @@ export interface IndexedDirectory {
 
 export interface RepoIndex {
   schema: typeof INDEX_SCHEMA;
-  generatedAt: string;
-  /** Repository directory name, used when the root has no title */
-  rootName: string;
+  /**
+   * Repository directory name, used when the root has no title.
+   * Only present in indexes built in-process; never written to `.testx/index.json`
+   * because it depends on the local checkout directory name.
+   */
+  rootName?: string;
   /** Directory entries keyed by POSIX path relative to the repository root */
   dirs: Record<string, IndexedDirectory>;
 }
@@ -48,10 +59,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function posixDirname(file: string): string {
   const slash = file.lastIndexOf('/');
   return slash === -1 ? '' : file.slice(0, slash);
-}
-
-export function indexFilePath(root: string): string {
-  return join(root, INDEX_DIR, INDEX_FILENAME);
 }
 
 function ensureDirectory(dirs: Record<string, IndexedDirectory>, path: string): IndexedDirectory {
@@ -120,70 +127,19 @@ function buildIndexFromRepo(root: string): RepoIndex {
 
   return {
     schema: INDEX_SCHEMA,
-    generatedAt: new Date().toISOString(),
     rootName: basename(repo.root) || resolve(repo.root),
     dirs: sortedDirs,
   };
 }
 
-function isCachedIndex(value: unknown): value is RepoIndex {
-  if (!isRecord(value)) return false;
-  if (value['schema'] !== INDEX_SCHEMA) return false;
-  if (typeof value['generatedAt'] !== 'string' || typeof value['rootName'] !== 'string') return false;
-  const dirs = value['dirs'];
-  if (!isRecord(dirs)) return false;
-
-  for (const [path, entry] of Object.entries(dirs)) {
-    if (!isRecord(entry)) return false;
-    if (entry['path'] !== path) return false;
-    if (entry['title'] !== undefined && typeof entry['title'] !== 'string') return false;
-    if (entry['description'] !== undefined && typeof entry['description'] !== 'string') return false;
-    if (!Array.isArray(entry['cases']) || !entry['cases'].every((item) => typeof item === 'string')) return false;
-    if (!Array.isArray(entry['dirs']) || !entry['dirs'].every((item) => typeof item === 'string')) return false;
-  }
-  return true;
+/** Build a fresh index for the given repository root directory. */
+export function buildRepoIndexAt(root: string): LoadedRepoIndex {
+  return { root, index: buildIndexFromRepo(root) };
 }
 
 /** Build a fresh index from the repository containing startDir. */
 export function buildRepoIndex(startDir: string): LoadedRepoIndex {
-  const root = findRoot(resolve(startDir));
-  return { root, index: buildIndexFromRepo(root) };
-}
-
-/** Read the cached index from `<root>/.testx/index.json`, if present and valid. */
-export function readCachedIndex(root: string): RepoIndex | undefined {
-  const file = indexFilePath(root);
-  if (!existsSync(file)) return undefined;
-
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
-    return isCachedIndex(parsed) ? parsed : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Use `<root>/.testx/index.json` when available, otherwise scan the given root directory. */
-export function loadRepoIndexAt(root: string): LoadedRepoIndex {
-  const normalizedRoot = resolve(root);
-  const cached = readCachedIndex(normalizedRoot);
-  if (cached !== undefined) return { root: normalizedRoot, index: cached };
-  return { root: normalizedRoot, index: buildIndexFromRepo(normalizedRoot) };
-}
-
-/** Use `<root>/.testx/index.json` when available, otherwise scan the repository. */
-export function loadRepoIndex(startDir: string): LoadedRepoIndex {
-  return loadRepoIndexAt(findRoot(resolve(startDir)));
-}
-
-/** Build a fresh index and write it to `<root>/.testx/index.json`. */
-export function writeRepoIndex(startDir: string): LoadedRepoIndex {
-  const root = findRoot(resolve(startDir));
-  const index = buildIndexFromRepo(root);
-  const file = indexFilePath(root);
-  mkdirSync(join(root, INDEX_DIR), { recursive: true });
-  writeFileSync(file, `${JSON.stringify(index, null, 2)}\n`, 'utf8');
-  return { root, index };
+  return buildRepoIndexAt(findRoot(resolve(startDir)));
 }
 
 /** Counts used by the CLI summary output. */
@@ -192,4 +148,78 @@ export function indexStats(index: RepoIndex): { directories: number; cases: numb
   let cases = 0;
   for (const dir of Object.values(index.dirs)) cases += dir.cases.length;
   return { directories, cases };
+}
+
+/** Absolute path of the generated index file for a repository root. */
+export function indexFilePath(root: string): string {
+  return join(root, INDEX_DIR, INDEX_FILENAME);
+}
+
+/**
+ * Machine-independent form of an index: no local directory name, directories
+ * sorted by path, and a fixed key order inside every directory entry.
+ */
+export function portableIndex(index: RepoIndex): RepoIndex {
+  const dirs: Record<string, IndexedDirectory> = {};
+  for (const path of Object.keys(index.dirs).sort()) {
+    const dir = index.dirs[path]!;
+    const entry: IndexedDirectory = {
+      path: dir.path,
+      ...(dir.title === undefined ? {} : { title: dir.title }),
+      ...(dir.description === undefined ? {} : { description: dir.description }),
+      cases: [...dir.cases],
+      dirs: [...dir.dirs],
+    };
+    dirs[path] = entry;
+  }
+  return { schema: index.schema, dirs };
+}
+
+/** Deterministic file content for `.testx/index.json`. */
+export function serializeIndex(index: RepoIndex): string {
+  return `${JSON.stringify(portableIndex(index), null, 2)}\n`;
+}
+
+function readIndexFile(path: string): string | null {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+export interface IndexWriteResult {
+  path: string;
+  index: RepoIndex;
+  /** False when the file already had exactly this content */
+  changed: boolean;
+}
+
+/** Write `.testx/index.json` for the given repository root. */
+export function writeRepoIndex(root: string): IndexWriteResult {
+  const { index } = buildRepoIndexAt(root);
+  const path = indexFilePath(root);
+  const text = serializeIndex(index);
+  const changed = readIndexFile(path) !== text;
+  if (changed) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text, 'utf8');
+  }
+  return { path, index, changed };
+}
+
+export type IndexCheckStatus = 'missing' | 'stale' | 'current';
+
+export interface IndexCheckResult {
+  path: string;
+  status: IndexCheckStatus;
+}
+
+/** Compare `.testx/index.json` with the current repository state without writing. */
+export function checkRepoIndex(root: string): IndexCheckResult {
+  const { index } = buildRepoIndexAt(root);
+  const path = indexFilePath(root);
+  const current = readIndexFile(path);
+  if (current === null) return { path, status: 'missing' };
+  return { path, status: current === serializeIndex(index) ? 'current' : 'stale' };
 }

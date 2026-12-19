@@ -12,8 +12,8 @@ export function fileBase(file: string): string {
     .replace(/\.testx\.yaml$/, '');
 }
 
-export function dirLabel(path: string, rootName: string): string {
-  if (path === '') return rootName;
+export function dirLabel(path: string, rootName?: string): string {
+  if (path === '') return rootName ?? '';
   return path.split('/').pop() ?? path;
 }
 

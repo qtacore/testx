@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,11 +29,6 @@ function write(dir: string, rel: string, content: string): void {
   const target = join(dir, rel);
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, content, 'utf8');
-}
-
-function run(cwd: string, args: string[]): { status: number; stdout: string; stderr: string } {
-  const result = spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: 'utf8' });
-  return { status: result.status ?? -1, stdout: result.stdout, stderr: result.stderr };
 }
 
 function startServer(cwd: string, args: string[]): Promise<{ url: string; stop: () => Promise<void> }> {
@@ -102,25 +97,6 @@ describe('testxify CLI e2e', () => {
     write(dir, 'cases/login.testx.yaml', CASE);
     return dir;
   }
-
-  it('builds the index cache with testxify index', () => {
-    const dir = workspace();
-    const result = run(dir, ['testxify', 'index', '--format=json']);
-    assert.equal(result.status, 0, result.stderr);
-    const payload = JSON.parse(result.stdout) as {
-      ok: boolean;
-      file: string;
-      directories: number;
-      cases: number;
-    };
-    assert.equal(payload.ok, true);
-    assert.equal(payload.file, '.testx/index.json');
-    assert.equal(payload.directories, 2);
-    assert.equal(payload.cases, 1);
-
-    const cached = JSON.parse(readFileSync(join(dir, payload.file), 'utf8')) as { schema: string };
-    assert.equal(cached.schema, 'testx/index@1');
-  });
 
   it('serves the UI, index, and raw case files from the built CLI', async () => {
     const dir = workspace();

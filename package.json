@@ -17,8 +17,9 @@
     "README.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json && pnpm build:web",
+    "build": "tsc -p tsconfig.json && pnpm build:web && pnpm build:web:cdn",
     "build:web": "vite build",
+    "build:web:cdn": "vite build --mode cdn",
     "typecheck": "tsc -p tsconfig.test.json && tsc -p tsconfig.web.json",
     "dev": "node src/cli.ts",
     "testxify": "pnpm build:web && node src/cli.ts testxify",
@@ -29,7 +30,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "pre-commit-check": "node scripts/pre-commit-check.ts",
-    "hooks:install": "git config core.hooksPath .githooks",
+    "hooks:install": "git config core.hooksPath .githooks && git config testx.cli \"node src/cli.ts\"",
     "prepublishOnly": "npm run build"
   },
   "dependencies": {

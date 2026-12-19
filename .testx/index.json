@@ -1,0 +1,102 @@
+{
+  "schema": "testx/index@1",
+  "dirs": {
+    "": {
+      "path": "",
+      "cases": [],
+      "dirs": [
+        "examples"
+      ]
+    },
+    "examples": {
+      "path": "examples",
+      "title": "TestX examples",
+      "description": "Sample cases covering the case@1 and dir@1 surface; the namespaces declared here apply to every directory below",
+      "cases": [],
+      "dirs": [
+        "examples/api",
+        "examples/auth",
+        "examples/checkout",
+        "examples/minimal",
+        "examples/search",
+        "examples/zh-cn"
+      ]
+    },
+    "examples/api": {
+      "path": "examples/api",
+      "title": "API",
+      "description": "HTTP contract cases executed against the public API",
+      "cases": [
+        "examples/api/pagination-cursor.testx.yaml",
+        "examples/api/rate-limit-returns-429.testx.yaml"
+      ],
+      "dirs": []
+    },
+    "examples/auth": {
+      "path": "examples/auth",
+      "title": "Authentication",
+      "description": "Login and credential validation cases",
+      "cases": [
+        "examples/auth/login-locked-account.testx.yaml",
+        "examples/auth/login-success.testx.yaml",
+        "examples/auth/login-wrong-password.testx.yaml",
+        "examples/auth/logout-clears-session.testx.yaml",
+        "examples/auth/password-reset-email.testx.yaml",
+        "examples/auth/session-idle-timeout.testx.yaml"
+      ],
+      "dirs": []
+    },
+    "examples/checkout": {
+      "path": "examples/checkout",
+      "title": "Checkout",
+      "description": "Cart, coupon, and guest session cases",
+      "cases": [
+        "examples/checkout/cart-add-item.testx.yaml",
+        "examples/checkout/cart-apply-coupon.testx.yaml",
+        "examples/checkout/cart-merge-guest-session.testx.yaml"
+      ],
+      "dirs": [
+        "examples/checkout/payment"
+      ]
+    },
+    "examples/checkout/payment": {
+      "path": "examples/checkout/payment",
+      "title": "Payment",
+      "description": "Card and refund cases; this directory overrides two namespaces inherited from the ancestors",
+      "cases": [
+        "examples/checkout/payment/card-declined.testx.yaml",
+        "examples/checkout/payment/refund-partial-amount.testx.yaml"
+      ],
+      "dirs": []
+    },
+    "examples/minimal": {
+      "path": "examples/minimal",
+      "cases": [
+        "examples/minimal/required-fields-only.testx.yaml"
+      ],
+      "dirs": []
+    },
+    "examples/search": {
+      "path": "examples/search",
+      "title": "Search",
+      "description": "Keyword search and facet filtering cases; the namespace below is declared for this subtree only",
+      "cases": [
+        "examples/search/filter-by-price-range.testx.yaml",
+        "examples/search/keyword-search.testx.yaml"
+      ],
+      "dirs": []
+    },
+    "examples/zh-cn": {
+      "path": "examples/zh-cn",
+      "title": "中文示例",
+      "description": "简体中文用例，用于体验浏览、筛选与差异审查",
+      "cases": [
+        "examples/zh-cn/avatar-upload-too-large.testx.yaml",
+        "examples/zh-cn/order-cancel-refund.testx.yaml",
+        "examples/zh-cn/search-no-result.testx.yaml",
+        "examples/zh-cn/sms-login-code.testx.yaml"
+      ],
+      "dirs": []
+    }
+  }
+}

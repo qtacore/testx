@@ -4,7 +4,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, describe, it } from 'node:test';
-import { writeRepoIndex } from './index.ts';
 import { startTestxifyServer, type TestxifyServer } from './server.ts';
 
 function workspace(dirs: string[], files: Record<string, string>): string {
@@ -156,21 +155,6 @@ describe('testxify server', () => {
 
       const unknown = await fetch(`${server.url}api/nope`);
       assert.equal(unknown.status, 404);
-    });
-  });
-
-  it('uses the optional .testx/index.json cache when present', async () => {
-    const dir = workspace(dirs, {
-      '.testx.yaml': ROOT_META,
-      'cases/a.testx.yaml': caseYaml(ID_KEEP, 'Cached case'),
-    });
-    writeRepoIndex(dir);
-    writeFileSync(join(dir, '.testx.yaml'), `schema: testx/dir@1\ntitle: Updated Title\n`, 'utf8');
-
-    await withServer(dir, async (server) => {
-      const res = await fetch(`${server.url}api/index`);
-      const index = (await res.json()) as { dirs: Record<string, { title?: string }> };
-      assert.equal(index.dirs['']!.title, 'TestX Demo');
     });
   });
 

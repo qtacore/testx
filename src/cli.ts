@@ -49,8 +49,11 @@ Usage:
   testx testxify serve [path] [--host=<host>] [--port=<port>] [--format=json]
       Same as 'testx testxify', with an explicit serve subcommand
 
-  testx testxify index [path] [--format=json]
-      Build the optional .testx/index.json cache
+  testx testxify index [path] [--check] [--root=<dir>] [--format=json]
+      Write .testx/index.json for the embedded (serverless) frontend; --check exits 1 when it is stale
+
+  testx testxify hook install|uninstall [path] [--root=<dir>] [--format=json]
+      Install or remove the pre-commit hook that keeps .testx/index.json up to date
 
 Common options:
   --root=<dir>   Repository root (defaults to searching upward for the outermost .testx.yaml)

@@ -16,8 +16,9 @@ Current stage: DSL v0 + `testx` CLI (validate / fmt / show / schema / new case /
 ```bash
 nvm use            # switch to Node 26 for development
 pnpm install
-pnpm build         # emit dist/ (CLI + Vite-built testxify web UI)
+pnpm build         # emit dist/ (CLI + Vite-built testxify web UI and CDN bundle)
 pnpm build:web     # build the React + TypeScript testxify browser UI with Vite
+pnpm build:web:cdn # build the embeddable testxify.js / testxify.css into dist/testxify/cdn/
 pnpm test          # build the web UI and run unit tests
 pnpm test:e2e      # build dist/ and run CLI end-to-end tests
 pnpm typecheck     # type-check src + tests + web frontend
@@ -38,11 +39,12 @@ The project builds with the TypeScript 7 native compiler. Because `typescript-es
 schema/case@1.schema.json     # Case JSON Schema (single source of truth)
 schema/dir@1.schema.json      # Directory metadata/config JSON Schema (single source of truth)
 src/                          # CLI and core library by layer (commands/, core/, repo/, diff/, testxify/); tests colocated
-  testxify/web/               # React 19 + TypeScript testxify frontend (main.tsx, App.tsx, i18n.ts, locales/, components/, styles.css) built by Vite into dist/testxify/web/
-vite.config.ts                # Vite config for the testxify browser UI
+  testxify/web/               # React 19 + TypeScript testxify frontend (main.tsx, embed.tsx, App.tsx, i18n.ts, locales/, components/, source/, styles.css) built by Vite into dist/testxify/web/ (embeddable bundle: dist/testxify/cdn/)
+vite.config.ts                # Vite config for the testxify browser UI and the CDN bundle
 e2e/                          # end-to-end CLI tests against the built dist/cli.js
 examples/**/*.testx.yaml      # sample cases, one case per file
 **/.testx.yaml                # directory metadata/config; the outermost one marks the repo root
+.testx/index.json             # generated case index for the embedded frontend (testx testxify index)
 .gitattributes                # registers *.testx.yaml with the testx merge driver
 scripts/pre-commit-check.ts   # staged-file formatting, lint, and related unit tests
 .githooks/pre-commit          # git hook entry point
@@ -120,7 +122,8 @@ testx diff <base>..<head> [--format=json]  # semantic diff between two Git revis
 testx merge-driver <base> <ours> <theirs>  # Git merge driver entry point
 testx schema [case|dir]                    # print JSON Schema
 testx testxify [path] [--host=...] [--port=...]  # serve the read-only viewer and diff review UI
-testx testxify index [path] [--format=json]      # build the optional .testx/index.json cache
+testx testxify index [path] [--check] [--format=json]  # write .testx/index.json for the embedded frontend
+testx testxify hook install|uninstall [path]      # pre-commit hook that keeps .testx/index.json up to date
 ```
 
 Exit codes: `0` success; `1` validation failed, `--check` found differences, or a merge driver reported conflicts; `2` usage or runtime error.
@@ -186,18 +189,62 @@ Diagnostics include file, line/column, JSON Pointer path, and a fix hint. `--for
 
 - **Browse**: case tree grouped by directory, lazy-loaded case parsing per directory, case detail rendering (steps, preconditions, tags, metadata), and filtering by status, priority, tag, and free text. The browser parses `.testx.yaml` files with the bundled `yaml` browser build.
 - **Review diff**: enter a Git range (`base..head` or `base...head`) to render the Stage 2 semantic diff: explicit coverage additions/removals, modified fields and tags, step-level changes, and formatting-only changes separated from semantic changes.
-- **Performance**: only directory metadata and case paths are listed up front; case contents load per directory on demand. Run `testx testxify index [path]` to write an optional `.testx/index.json` cache that the server uses when present.
+- **Performance**: only directory metadata and case paths are listed up front; case contents load per directory on demand.
 - **Read-only**: writing edits back (`serve --write`) is intentionally not implemented yet; cases stay edited through Git and `testx fmt`.
 - **Localization**: the UI supports English and Simplified Chinese (`zh-CN`), picked from `?lang=`, the `testxify.locale` localStorage key, or the browser language, and switchable from the page header. Case data and DSL enum values stay untranslated.
 
 The server binds to `127.0.0.1` by default. `--port=0` picks a free port and `--format=json` prints the startup summary as JSON.
+
+### Embed in a repository (docsify-style)
+
+The same frontend also ships as a self-mounting bundle: `pnpm build:web:cdn` writes `dist/testxify/cdn/testxify.js` and `dist/testxify/cdn/testxify.css`. A repository needs two things to publish a browsable case viewer on GitHub Pages or any static host.
+
+1. An `index.html` at the repository root that loads the bundle:
+
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Test cases</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/testx@<version>/dist/testxify/cdn/testxify.css" />
+  </head>
+  <body>
+    <div id="testxify"></div>
+    <script src="https://cdn.jsdelivr.net/npm/testx@<version>/dist/testxify/cdn/testxify.js"></script>
+  </body>
+</html>
+```
+
+Until the package is published to npm, copy `dist/testxify/cdn/testxify.js` and `testxify.css` into the repository and reference them with a relative path instead.
+
+2. A generated index, committed to the repository:
+
+```bash
+testx testxify index          # write .testx/index.json
+testx testxify index --check  # exit 1 when the file is stale (use it in CI)
+testx testxify hook install   # keep the index up to date on every commit
+```
+
+Then enable GitHub Pages for the branch. Notes:
+
+- **Data base**: the bundle reads `.testx/index.json` and the case files relative to the page directory, so `index.html` belongs at the repository root. Put the page elsewhere, or serve the cases from another path, with `<script src="..." data-base="../">`.
+- **`.testx/` on GitHub Pages**: Jekyll skips dot-directories, so add an empty `.nojekyll` file at the published root (or deploy with GitHub Actions); otherwise `.testx/index.json` returns 404.
+- **No review diff**: the browser has no Git access, so the Review tab is hidden; browsing, filtering, and localization behave like the served UI.
+- **Read-only**, and it needs HTTP: `file://` cannot fetch the index or the case files.
+- **Deterministic index**: `.testx/index.json` carries no timestamp and no local directory name, so regenerating it changes the file only when the cases changed. The pre-commit hook regenerates and re-stages it whenever a commit touches a `*.testx.yaml` or `.testx.yaml` file.
+- **Hook installation**: `testx testxify hook install` writes a marked block into the hooks directory git actually uses, inserting it before any `exec` line so it still runs, and `testx testxify hook uninstall` removes only that block. It refuses hooks paths shared with other repositories (`core.hooksPath` pointing outside the repository); set a repository-local path first, for example `git config core.hooksPath .githooks`.
+- **CLI lookup in the hook**: the block runs `git config testx.cli` first (for example `git config testx.cli "node src/cli.ts"` in a checkout without an installed binary), then `node_modules/.bin/testx`, then `testx` on `PATH`.
+
+The data source is selected by the `@testxify/source` alias in `vite.config.ts`: `src/testxify/web/source/api.ts` for the served UI and `src/testxify/web/source/embed.ts` for the embedded bundle. Both expose the same `fetchIndex` / `fetchCaseText` / `fetchDiff` / `supportsDiff` surface.
 
 ## Pre-commit check
 
 Activate the hook once per clone:
 
 ```bash
-pnpm hooks:install # git config core.hooksPath .githooks
+pnpm hooks:install # git config core.hooksPath .githooks && git config testx.cli "node src/cli.ts"
 ```
 
 `.githooks/pre-commit` runs `scripts/pre-commit-check.ts --staged`. For staged files it:
@@ -207,6 +254,8 @@ pnpm hooks:install # git config core.hooksPath .githooks
 3. Runs unit tests related to changed `src/` files. If a changed source file has no colocated `*.test.ts`, the full unit test suite runs.
 
 Files fixed by formatting or lint are re-staged automatically; the commit is blocked if lint errors or test failures remain. Run `pnpm pre-commit-check` manually to check staged files (or working-tree changes when nothing is staged).
+
+The same hook file also carries the block installed by `testx testxify hook install`, which keeps `.testx/index.json` up to date before `scripts/pre-commit-check.ts` runs.
 
 ## Roadmap
 

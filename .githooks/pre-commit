@@ -14,4 +14,21 @@ if [ ! -d node_modules ] || [ ! -d tools/lint/node_modules ]; then
   exit 1
 fi
 
+# >>> testxify index >>>
+# Keeps .testx/index.json in sync with the case files staged in this commit.
+if git diff --cached --name-only -z | tr '\0' '\n' | grep -q '\.testx\.yaml$'; then
+  testxify_cli="$(git config --get testx.cli || true)"
+  if [ -n "$testxify_cli" ]; then
+    sh -c "$testxify_cli testxify index" || exit 1
+  elif [ -x node_modules/.bin/testx ]; then
+    node_modules/.bin/testx testxify index || exit 1
+  elif command -v testx >/dev/null 2>&1; then
+    testx testxify index || exit 1
+  else
+    echo "pre-commit: testx CLI not found; install it, set 'git config testx.cli', or run 'testx testxify hook uninstall'" >&2
+    exit 1
+  fi
+  git add -- .testx/index.json || echo "pre-commit: could not stage .testx/index.json" >&2
+fi
+# <<< testxify index <<<
 exec node scripts/pre-commit-check.ts --staged

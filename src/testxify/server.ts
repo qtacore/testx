@@ -3,7 +3,7 @@
  *
  * Routes:
  * - `/` and `/assets/*`: Vite-built browser UI assets
- * - `/api/index`: directory/case index (`.testx/index.json` cache when present)
+ * - `/api/index`: directory/case index scanned from the repository
  * - `/api/file?path=...`: raw case or `.testx.yaml` metadata file
  * - `/api/diff?range=base..head`: semantic diff between two Git revisions
  */
@@ -14,7 +14,7 @@ import { extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { diffRepos } from '../diff/diff.ts';
 import { loadCaseVersionsAtRev, parseRange, resolveRange } from '../repo/git.ts';
-import { loadRepoIndexAt } from './index.ts';
+import { buildRepoIndexAt } from './index.ts';
 
 const WEB_DIR = fileURLToPath(new URL('../../dist/testxify/web/', import.meta.url));
 
@@ -188,7 +188,7 @@ async function handleRequest(root: string, req: IncomingMessage, res: ServerResp
     return;
   }
   if (pathname === '/api/index') {
-    const loaded = loadRepoIndexAt(root);
+    const loaded = buildRepoIndexAt(root);
     sendJson(res, 200, loaded.index);
     return;
   }

@@ -1,23 +1,28 @@
+import { spawnSync } from 'node:child_process';
 import { statSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { isAbsolute, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { indexFilePath, indexStats, writeRepoIndex } from '../testxify/index.ts';
 import { startTestxifyServer } from '../testxify/server.ts';
-import { findRoot, relativePosix } from '../repo/repo.ts';
-import { EXIT_OK, emitJson, fail } from './shared.ts';
+import { checkRepoIndex, indexStats, writeRepoIndex } from '../testxify/index.ts';
+import { installHook, uninstallHook } from '../testxify/hook.ts';
+import { findRoot } from '../repo/repo.ts';
+import { EXIT_FAILED, EXIT_OK, emitJson, fail } from './shared.ts';
 
 const USAGE = `testxify - read-only TestX visualization and semantic diff review
 
 Usage:
   testx testxify [path] [--host=<host>] [--port=<port>]
   testx testxify serve [path] [--host=<host>] [--port=<port>] [--format=json]
-  testx testxify index [path] [--format=json]
+  testx testxify index [path] [--check] [--root=<dir>] [--format=json]
+  testx testxify hook install [path] [--root=<dir>] [--format=json]
+  testx testxify hook uninstall [path] [--root=<dir>] [--format=json]
 
 Options:
   --host=<host>  Host to bind (default: 127.0.0.1)
   --port=<port>  Port to listen on (default: 4173; 0 picks a free port)
   --root=<dir>   Start directory instead of a positional path
-  --format=json  Emit JSON startup/index summary
+  --check        For 'index': report whether .testx/index.json is up to date, exits 1 when stale
+  --format=json  Emit JSON output
 `;
 
 function resolveDirectoryOption(value: string | undefined): string {
@@ -86,7 +91,91 @@ async function runServe(argv: string[]): Promise<number> {
   return EXIT_OK;
 }
 
-async function runIndex(argv: string[]): Promise<number> {
+function runIndex(argv: string[]): number {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      check: { type: 'boolean' },
+      root: { type: 'string' },
+      format: { type: 'string' },
+    },
+  });
+
+  if (positionals.length > 1) fail('testxify index accepts at most one directory path');
+  const startDir = resolveDirectoryOption(positionals[0] ?? values.root);
+  const root = findRoot(startDir);
+  const asJson = values.format === 'json';
+
+  if (values.check) {
+    const result = checkRepoIndex(root);
+    const ok = result.status === 'current';
+    if (asJson) {
+      emitJson({ ok, root, path: result.path, status: result.status });
+    } else if (ok) {
+      process.stdout.write(`✔ ${result.path} is up to date\n`);
+    } else {
+      const reason = result.status === 'missing' ? 'missing' : 'out of date';
+      process.stderr.write(`✖ ${result.path} is ${reason}; run: testx testxify index\n`);
+    }
+    return ok ? EXIT_OK : EXIT_FAILED;
+  }
+
+  const result = writeRepoIndex(root);
+  const stats = indexStats(result.index);
+  if (asJson) {
+    emitJson({ ok: true, root, path: result.path, changed: result.changed, ...stats });
+  } else {
+    const verb = result.changed ? 'Wrote' : 'Unchanged';
+    process.stdout.write(`${verb} ${result.path} (${stats.directories} directories, ${stats.cases} cases)\n`);
+  }
+  return EXIT_OK;
+}
+
+function git(args: string[], cwd: string): string {
+  const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  if (result.status !== 0) {
+    const detail = (result.stderr || result.stdout || 'git command failed').trim();
+    fail(`not a git repository: ${cwd} (${detail})`);
+  }
+  return result.stdout.trim();
+}
+
+function isInside(baseDir: string, target: string): boolean {
+  const rel = relative(baseDir, target);
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
+/**
+ * Directory git actually loads hooks from. `core.hooksPath` may redirect it
+ * (globally or per repository); installing into a shared directory outside the
+ * repository would affect unrelated repositories, so that is refused.
+ */
+function gitHooksDir(cwd: string): string {
+  const top = git(['rev-parse', '--show-toplevel'], cwd);
+  const gitDir = git(['rev-parse', '--absolute-git-dir'], cwd);
+  const hooks = resolve(cwd, git(['rev-parse', '--git-path', 'hooks'], cwd));
+  if (!isInside(top, hooks) && !isInside(gitDir, hooks)) {
+    fail(
+      `core.hooksPath points outside this repository: ${hooks}\n` +
+        'Refusing to install a hook that other repositories would also run. ' +
+        'Set a repository-local hooks path first, for example: git config core.hooksPath .githooks',
+    );
+  }
+  return hooks;
+}
+
+const HOOK_MESSAGES = {
+  created: 'Installed testxify index hook:',
+  appended: 'Appended testxify index hook:',
+  updated: 'Updated testxify index hook:',
+  unchanged: 'testxify index hook already installed:',
+  removed: 'Removed testxify index hook:',
+  cleaned: 'Removed testxify index hook block:',
+  missing: 'testxify index hook is not installed:',
+} as const;
+
+function runHook(argv: string[]): number {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -96,22 +185,27 @@ async function runIndex(argv: string[]): Promise<number> {
     },
   });
 
-  if (positionals.length > 1) fail('testxify index accepts at most one directory path');
-  const startDir = resolveDirectoryOption(positionals[0] ?? values.root);
-  const loaded = writeRepoIndex(startDir);
-  const stats = indexStats(loaded.index);
-  const relFile = relativePosix(loaded.root, indexFilePath(loaded.root));
+  const action = positionals[0];
+  if (action !== 'install' && action !== 'uninstall') {
+    fail("testxify hook expects 'install' or 'uninstall'");
+  }
+  if (positionals.length > 2) fail('testxify hook accepts at most one directory path');
 
-  if (values.format === 'json') {
+  const dir = resolveDirectoryOption(positionals[1] ?? values.root);
+  const hooksDir = gitHooksDir(dir);
+  const asJson = values.format === 'json';
+
+  const result = action === 'install' ? installHook(hooksDir) : uninstallHook(hooksDir);
+  if (asJson) {
     emitJson({
       ok: true,
-      root: loaded.root,
-      file: relFile,
-      directories: stats.directories,
-      cases: stats.cases,
+      action: result.action,
+      path: result.path,
+      insertedBeforeExec: result.insertedBeforeExec,
     });
   } else {
-    process.stdout.write(`indexed ${stats.directories} directories, ${stats.cases} cases -> ${relFile}\n`);
+    const note = result.insertedBeforeExec ? ' (inserted before the existing exec line)' : '';
+    process.stdout.write(`${HOOK_MESSAGES[result.action]} ${result.path}${note}\n`);
   }
   return EXIT_OK;
 }
@@ -123,6 +217,7 @@ export async function runTestxify(argv: string[]): Promise<number> {
     return EXIT_OK;
   }
   if (first === 'index') return runIndex(argv.slice(1));
+  if (first === 'hook') return runHook(argv.slice(1));
   if (first === 'serve') return runServe(argv.slice(1));
   return runServe(argv);
 }

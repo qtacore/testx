@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { parseDocument } from 'yaml';
+import { fetchCaseText, fetchDiff, fetchIndex, supportsDiff } from '@testxify/source';
 import { CaseDetail } from './components/CaseDetail.tsx';
 import { DiffReview } from './components/DiffReview.tsx';
 import { ErrorCard } from './components/ErrorCard.tsx';
@@ -10,7 +11,8 @@ import { Navigator } from './components/Navigator.tsx';
 import { caseMatches, collectCaseFiles, collectTags, hasActiveFilters, isRecord, isSettled } from './format.ts';
 import { changeLanguage, i18next, LANGUAGE_OPTIONS, normalizeLanguage } from './i18n.ts';
 import { DownloadIcon } from './icons.tsx';
-import type { CaseData, CaseEntry, DiffResponse, DiffState, Filters, RepoIndex, View } from './types.ts';
+import { SourceError } from './source/types.ts';
+import type { CaseData, CaseEntry, DiffState, Filters, RepoIndex, View } from './types.ts';
 
 const EMPTY_FILTERS: Filters = { search: '', tag: '', priority: '', status: '' };
 
@@ -85,18 +87,7 @@ export default function App() {
       const promise = (async () => {
         let next: CaseEntry;
         try {
-          const res = await fetch(`/api/file?path=${encodeURIComponent(file)}`);
-          if (!res.ok) {
-            let message = `HTTP ${res.status}`;
-            try {
-              const payload: unknown = await res.json();
-              if (isRecord(payload) && typeof payload['error'] === 'string') message = payload['error'];
-            } catch {
-              // Keep the HTTP status message.
-            }
-            throw new Error(message);
-          }
-          const source = await res.text();
+          const source = await fetchCaseText(file);
           const doc = parseDocument(source, { version: '1.2', prettyErrors: true });
           if (doc.errors.length > 0) throw new Error(doc.errors[0]?.message ?? 'YAML parse error');
           const data: unknown = doc.toJS();
@@ -169,13 +160,12 @@ export default function App() {
     setDiffState({ status: 'loading' });
 
     try {
-      const res = await fetch(`/api/diff?range=${encodeURIComponent(range)}`);
-      const payload = (await res.json().catch(() => null)) as DiffResponse | null;
+      const { status, payload } = await fetchDiff(range);
       if (requestId !== diffRequestIdRef.current) return;
-      if (!res.ok || !payload || payload.ok === false) {
+      if (status < 200 || status >= 300 || !payload || payload.ok === false) {
         setDiffState({
           status: 'error',
-          message: payload?.error || i18next.t('diff.error.requestFailed', { status: res.status }),
+          message: payload?.error || i18next.t('diff.error.requestFailed', { status }),
         });
         return;
       }
@@ -192,9 +182,7 @@ export default function App() {
     let cancelled = false;
     void (async () => {
       try {
-        const res = await fetch('/api/index');
-        if (!res.ok) throw new Error(i18next.t('app.errors.indexLoadFailed', { status: res.status }));
-        const payload = (await res.json()) as RepoIndex;
+        const payload = await fetchIndex();
         if (cancelled) return;
         indexRef.current = payload;
         setIndex(payload);
@@ -202,7 +190,13 @@ export default function App() {
         if ((root.cases ?? []).length > 0) void loadDirectory('');
       } catch (err) {
         if (cancelled) return;
-        setFatalError(err instanceof Error ? err.message : String(err));
+        const message =
+          err instanceof SourceError
+            ? i18next.t('app.errors.indexLoadFailed', { status: err.status })
+            : err instanceof Error
+              ? err.message
+              : String(err);
+        setFatalError(message);
       }
     })();
     return () => {
@@ -444,17 +438,19 @@ export default function App() {
             >
               {t('app.tabs.browse')}
             </button>
-            <button
-              id="tab-review"
-              className={`tab${view === 'review' ? ' is-active' : ''}`}
-              role="tab"
-              aria-selected={view === 'review'}
-              aria-controls="review-view"
-              type="button"
-              onClick={() => handleViewChange('review')}
-            >
-              {t('app.tabs.review')}
-            </button>
+            {supportsDiff && (
+              <button
+                id="tab-review"
+                className={`tab${view === 'review' ? ' is-active' : ''}`}
+                role="tab"
+                aria-selected={view === 'review'}
+                aria-controls="review-view"
+                type="button"
+                onClick={() => handleViewChange('review')}
+              >
+                {t('app.tabs.review')}
+              </button>
+            )}
           </div>
         </div>
 

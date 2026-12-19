@@ -121,7 +121,9 @@ function Tree({
           }}
         >
           <ChevronRightIcon className="tree-chevron" />
-          <span className="tree-dir-title">{dir.title || dirLabel(dirPath, index.rootName)}</span>
+          <span className="tree-dir-title">
+            {dir.title || dirLabel(dirPath, index.rootName) || t('app.repositoryFallbackName')}
+          </span>
           <span className="tree-count">{countVisibleCases(dirPath)}</span>
         </button>
         {isExpanded && hasChildren && (
