@@ -1,8 +1,16 @@
 {
-  "name": "testx",
+  "name": "@qtacore/testx",
   "version": "0.1.0",
   "description": "TestX - AI-agent-friendly test-case-as-code tool (TestX DSL + testx CLI)",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/qtacore/testx.git"
+  },
+  "homepage": "https://qtacore.github.io/testx/",
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "packageManager": "pnpm@10.33.0",
   "engines": {

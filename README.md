@@ -6,6 +6,8 @@ Cases and plans live in the repository as structured files (TestX DSL), making t
 
 Current stage: DSL v0 + `testx` CLI (validate / fmt / show / schema / new case / diff / merge-driver / testxify).
 
+Live viewer: <https://qtacore.github.io/testx/> (the embedded `testxify` UI browsing the example cases on GitHub Pages).
+
 ## Environment
 
 - Runtime: Node.js `>= 24` (verified on 24 and 26)
@@ -33,6 +35,19 @@ During development you can run the source directly (Node supports TS natively): 
 
 The project builds with the TypeScript 7 native compiler. Because `typescript-eslint` does not support TypeScript 7 yet, the lint toolchain lives in the isolated `tools/lint` workspace package, pinned to TypeScript 5.9; the root `eslint.config.js` loads it from there.
 
+## CI, npm release, and GitHub Pages
+
+`.github/workflows/ci.yml` runs on pull requests, pushes to `main`, and manual dispatches. It runs on Node 24 and 26 and executes:
+
+- `pnpm typecheck`, `pnpm lint`, and `pnpm format:check`
+- `node src/cli.ts validate` and `node src/cli.ts fmt --check`
+- `pnpm test` (unit tests) and `pnpm test:e2e` (build + end-to-end tests)
+- `node dist/cli.js testxify index --check` (rejects a stale `.testx/index.json`)
+
+`.github/workflows/publish.yml` runs the same checks and then publishes the npm package `@qtacore/testx` (including the CDN bundle under `dist/testxify/cdn/`) when a `v*` tag is pushed or the workflow is dispatched manually. The tag must match the `version` in `package.json` (`v0.1.0` for `0.1.0`). The publish job uses `NPM_TOKEN` repository secret and npm provenance; jsDelivr then serves the bundle automatically from the npm package, for example `https://cdn.jsdelivr.net/npm/@qtacore/testx@0/dist/testxify/cdn/testxify.js`.
+
+GitHub Pages serves this repository directly from the `main` branch root. Enable it once under **Settings → Pages → Build and deployment**: **Source** = **Deploy from a branch**, **Branch** = `main`, folder = `/ (root)`. The site is then available at <https://qtacore.github.io/testx/>. The root `.nojekyll` file keeps Jekyll from skipping the `.testx/` directory so `.testx/index.json` stays reachable. The root `index.html` loads the bundle through jsDelivr's semver range `@qtacore/testx@0`, so publishing a new `0.x` release automatically serves it without editing the page; switch the range to `@1` when the package reaches 1.0. jsDelivr caches range URLs, so a freshly published release can take a while to appear (a purge request to `https://purge.jsdelivr.net/npm/@qtacore/testx@0/dist/testxify/cdn/testxify.js` and the CSS equivalent can force it).
+
 ## Directory conventions
 
 ```
@@ -45,6 +60,9 @@ e2e/                          # end-to-end CLI tests against the built dist/cli.
 examples/**/*.testx.yaml      # sample cases, one case per file
 **/.testx.yaml                # directory metadata/config; the outermost one marks the repo root
 .testx/index.json             # generated case index for the embedded frontend (testx testxify index)
+index.html                    # GitHub Pages entry page for the embedded viewer (loads the jsDelivr CDN bundle)
+.nojekyll                     # disables Jekyll on branch-based GitHub Pages so .testx/ is served
+.github/workflows/            # ci.yml (tests) and publish.yml (tests + npm release)
 .gitattributes                # registers *.testx.yaml with the testx merge driver
 scripts/pre-commit-check.ts   # staged-file formatting, lint, and related unit tests
 .githooks/pre-commit          # git hook entry point
@@ -208,16 +226,19 @@ The same frontend also ships as a self-mounting bundle: `pnpm build:web:cdn` wri
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Test cases</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/testx@<version>/dist/testxify/cdn/testxify.css" />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/@qtacore/testx@<version>/dist/testxify/cdn/testxify.css"
+    />
   </head>
   <body>
     <div id="testxify"></div>
-    <script src="https://cdn.jsdelivr.net/npm/testx@<version>/dist/testxify/cdn/testxify.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@qtacore/testx@<version>/dist/testxify/cdn/testxify.js"></script>
   </body>
 </html>
 ```
 
-Until the package is published to npm, copy `dist/testxify/cdn/testxify.js` and `testxify.css` into the repository and reference them with a relative path instead.
+The package is published as `@qtacore/testx`, and jsDelivr serves its files from npm. External repositories embedding the viewer should pin an explicit version in the CDN URLs; this repository's own `index.html` intentionally uses the `@0` semver range so its Pages site follows new 0.x releases automatically. For CLI use, run `npx @qtacore/testx <command>` or install it globally with `npm install -g @qtacore/testx` (the installed binary is still named `testx`).
 
 2. A generated index, committed to the repository:
 
@@ -227,10 +248,10 @@ testx testxify index --check  # exit 1 when the file is stale (use it in CI)
 testx testxify hook install   # keep the index up to date on every commit
 ```
 
-Then enable GitHub Pages for the branch. Notes:
+Then enable GitHub Pages for the branch. This repository uses branch deployment: `main` at `/ (root)`, with the root `.nojekyll` file committed. Notes:
 
 - **Data base**: the bundle reads `.testx/index.json` and the case files relative to the page directory, so `index.html` belongs at the repository root. Put the page elsewhere, or serve the cases from another path, with `<script src="..." data-base="../">`.
-- **`.testx/` on GitHub Pages**: Jekyll skips dot-directories, so add an empty `.nojekyll` file at the published root (or deploy with GitHub Actions); otherwise `.testx/index.json` returns 404.
+- **`.testx/` on GitHub Pages**: Jekyll skips dot-directories, so an empty `.nojekyll` file at the published root is required with branch-based deployment; otherwise `.testx/index.json` returns 404. Deploying with GitHub Actions instead would not run Jekyll.
 - **No review diff**: the browser has no Git access, so the Review tab is hidden; browsing, filtering, and localization behave like the served UI.
 - **Read-only**, and it needs HTTP: `file://` cannot fetch the index or the case files.
 - **Deterministic index**: `.testx/index.json` carries no timestamp and no local directory name, so regenerating it changes the file only when the cases changed. The pre-commit hook regenerates and re-stages it whenever a commit touches a `*.testx.yaml` or `.testx.yaml` file.

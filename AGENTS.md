@@ -41,6 +41,10 @@ Use English only for code, comments, documentation, CLI messages, test data, and
 - `examples/**/*.testx.yaml` - sample cases, one case per file.
 - `.testx.yaml` - directory metadata/config (`title`, `description`, optional `meta` namespace schemas); must declare `schema: testx/dir@1` and is validated by `schema/dir@1.schema.json`. Every `.testx.yaml` marks its directory as a case directory, and the outermost one marks the repository root.
 - `.testx/index.json` - generated case index consumed by the embedded frontend (`testx testxify index`); deterministic, committed, and kept fresh by the pre-commit hook.
+- `index.html` - repository root page for the embedded `testxify` viewer; loads the jsDelivr CDN bundle through the semver range `@qtacore/testx@0` (switch to `@1` at 1.0) with relative data paths so GitHub Pages project subpaths work and new 0.x releases are picked up without editing the page.
+- `.nojekyll` - required at the repository root because GitHub Pages serves `main` directly from `/ (root)`; without it Jekyll skips `.testx/` and `.testx/index.json` returns 404.
+- `.github/workflows/ci.yml` - GitHub Actions CI on pull requests, pushes to `main`, and manual dispatches (Node 24 and 26): typecheck, lint, Prettier check, case validation/format check, unit tests, e2e tests, and `testxify index --check`.
+- `.github/workflows/publish.yml` - runs the same checks and publishes `@qtacore/testx` to npm on `v*` tags (tag must match `package.json` version) or manual dispatch, using the `NPM_TOKEN` repository secret and npm provenance; jsDelivr serves `dist/testxify/cdn/` from the published package. The npm name `testx` is taken by another project, so the package stays scoped as `@qtacore/testx` (the CLI binary remains `testx`).
 - `src/diff/diff.ts`, `src/diff/merge.ts`, `src/repo/git.ts` - semantic diff, three-way merge, and Git revision adapter used by `testx diff` / `testx merge-driver`.
 - `.gitattributes` - registers `*.testx.yaml` with the `testx` Git merge driver.
 - `scripts/pre-commit-check.ts` - pre-commit check for changed files; invoked by `.githooks/pre-commit`.
