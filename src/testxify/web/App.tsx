@@ -3,16 +3,20 @@ import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent a
 import { useTranslation } from 'react-i18next';
 import { parseDocument } from 'yaml';
 import { fetchCaseText, fetchDiff, fetchIndex, supportsDiff } from '@testxify/source';
+import { ActivityBar } from './components/ActivityBar.tsx';
 import { CaseDetail } from './components/CaseDetail.tsx';
 import { DiffReview } from './components/DiffReview.tsx';
 import { ErrorCard } from './components/ErrorCard.tsx';
 import { FilterSelect } from './components/FilterSelect.tsx';
 import { Navigator } from './components/Navigator.tsx';
+import { ReviewPanel } from './components/ReviewPanel.tsx';
+import type { ChangeKind } from './diff.ts';
 import { caseMatches, collectCaseFiles, collectTags, hasActiveFilters, isRecord, isSettled } from './format.ts';
 import { changeLanguage, i18next, LANGUAGE_OPTIONS, normalizeLanguage } from './i18n.ts';
 import { DownloadIcon } from './icons.tsx';
 import { SourceError } from './source/types.ts';
 import type { CaseData, CaseEntry, DiffState, Filters, RepoIndex, View } from './types.ts';
+import { buildRouteUrl, DEFAULT_DIFF_RANGE, readRoute } from './url.ts';
 
 const EMPTY_FILTERS: Filters = { search: '', tag: '', priority: '', status: '' };
 
@@ -20,6 +24,14 @@ const SIDEBAR_DEFAULT_WIDTH = 240;
 const SIDEBAR_MIN_WIDTH = 200;
 const SIDEBAR_MAX_WIDTH = 640;
 const SIDEBAR_STORAGE_KEY = 'testxify.sidebar-width';
+
+function syncUrl(view: View, range: string, mode: 'push' | 'replace'): void {
+  const next = buildRouteUrl(window.location.href, view, range);
+  const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (next === current) return;
+  if (mode === 'push') window.history.pushState(null, '', next);
+  else window.history.replaceState(null, '', next);
+}
 
 function maxSidebarWidth(): number {
   return Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, Math.round(window.innerWidth * 0.6)));
@@ -50,17 +62,22 @@ export default function App() {
   const promisesRef = useRef<Map<string, Promise<CaseEntry>>>(new Map());
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(['']));
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
-  const [view, setView] = useState<View>('browse');
+  const [initialRoute] = useState(() => readRoute(window.location.search, supportsDiff));
+  const [view, setView] = useState<View>(initialRoute.view);
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [loadingAll, setLoadingAll] = useState(false);
   const loadingAllRef = useRef(false);
-  const [diffRange, setDiffRange] = useState('HEAD~1..HEAD');
+  const [diffRange, setDiffRange] = useState(initialRoute.range ?? DEFAULT_DIFF_RANGE);
+  const [activeRange, setActiveRange] = useState(initialRoute.range ?? DEFAULT_DIFF_RANGE);
   const [diffState, setDiffState] = useState<DiffState>({ status: 'idle' });
+  const [diffKind, setDiffKind] = useState<ChangeKind | null>(null);
+  const [selectedDiffKey, setSelectedDiffKey] = useState<string | null>(null);
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => readStoredSidebarWidth());
   const [resizing, setResizing] = useState(false);
   const diffRequestIdRef = useRef(0);
-  const diffTouchedRef = useRef(false);
+  const requestedRangeRef = useRef<string | null>(null);
   const diffLoadingRef = useRef(false);
+  const urlSyncedRef = useRef(false);
 
   const commitCases = useCallback((update: (current: Record<string, CaseEntry>) => Record<string, CaseEntry>) => {
     const next = update(casesRef.current);
@@ -155,8 +172,10 @@ export default function App() {
 
   const loadDiff = useCallback(async (range: string): Promise<void> => {
     const requestId = ++diffRequestIdRef.current;
-    diffTouchedRef.current = true;
+    requestedRangeRef.current = range;
     diffLoadingRef.current = true;
+    setDiffKind(null);
+    setSelectedDiffKey(null);
     setDiffState({ status: 'loading' });
 
     try {
@@ -203,6 +222,37 @@ export default function App() {
       cancelled = true;
     };
   }, [loadDirectory]);
+
+  useEffect(() => {
+    const mode = urlSyncedRef.current ? 'push' : 'replace';
+    urlSyncedRef.current = true;
+    syncUrl(view, activeRange, mode);
+  }, [view, activeRange]);
+
+  useEffect(() => {
+    if (view !== 'review') return;
+    const trimmed = activeRange.trim();
+    if (trimmed === '') {
+      setDiffState({ status: 'error', message: i18next.t('diff.error.emptyRange') });
+      return;
+    }
+    if (requestedRangeRef.current === trimmed || diffLoadingRef.current) return;
+    void loadDiff(trimmed);
+  }, [view, activeRange, loadDiff]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const route = readRoute(window.location.search, supportsDiff);
+      setView(route.view);
+      if (route.view === 'review') {
+        const nextRange = route.range ?? DEFAULT_DIFF_RANGE;
+        setDiffRange(nextRange);
+        setActiveRange(nextRange);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const files = useMemo(() => collectCaseFiles(index), [index]);
   const tags = useMemo(() => collectTags(cases, filters.tag), [cases, filters.tag]);
@@ -280,13 +330,6 @@ export default function App() {
 
   const handleViewChange = (next: View) => {
     setView(next);
-    if (next !== 'review' || diffTouchedRef.current || diffLoadingRef.current) return;
-    const trimmed = diffRange.trim();
-    if (trimmed === '') {
-      setDiffState({ status: 'error', message: t('diff.error.emptyRange') });
-      return;
-    }
-    void loadDiff(trimmed);
   };
 
   const handleDiffSubmit = () => {
@@ -295,7 +338,14 @@ export default function App() {
       setDiffState({ status: 'error', message: t('diff.error.emptyRange') });
       return;
     }
+    setActiveRange(trimmed);
     void loadDiff(trimmed);
+  };
+
+  const handleDiffRangeSelect = (next: string) => {
+    setDiffRange(next);
+    setActiveRange(next);
+    void loadDiff(next);
   };
 
   const loadStatus = fatalError
@@ -365,22 +415,44 @@ export default function App() {
       className={`app-shell${resizing ? ' is-resizing' : ''}`}
       style={{ '--sidebar-width': `${sidebarWidth}px` } as CSSProperties}
     >
-      <Navigator
-        index={index}
-        fatalError={fatalError}
-        cases={cases}
-        expanded={expanded}
-        selectedFile={selectedFile}
-        filters={filters}
-        files={files}
-        tags={tags}
-        loadStatus={loadStatus}
-        onFilterChange={handleFilterChange}
-        onClearFilters={handleClearFilters}
-        onSelectCase={handleSelectCase}
-        onToggleDirectory={handleToggleDirectory}
-        onTagFocus={handleTagFocus}
-      />
+      <ActivityBar view={view} supportsDiff={supportsDiff} onChange={handleViewChange} />
+
+      <aside
+        className={`context-panel${view === 'review' ? ' is-review' : ''}`}
+        aria-label={view === 'browse' ? t('navigator.caseNavigation') : t('diff.panel.label')}
+      >
+        {view === 'browse' ? (
+          <Navigator
+            index={index}
+            fatalError={fatalError}
+            cases={cases}
+            expanded={expanded}
+            selectedFile={selectedFile}
+            filters={filters}
+            files={files}
+            tags={tags}
+            loadStatus={loadStatus}
+            onFilterChange={handleFilterChange}
+            onClearFilters={handleClearFilters}
+            onSelectCase={handleSelectCase}
+            onToggleDirectory={handleToggleDirectory}
+            onTagFocus={handleTagFocus}
+          />
+        ) : (
+          <ReviewPanel
+            index={index}
+            range={diffRange}
+            onRangeChange={setDiffRange}
+            onSubmit={handleDiffSubmit}
+            onSelectRange={handleDiffRangeSelect}
+            state={diffState}
+            activeKind={diffKind}
+            onActiveKindChange={setDiffKind}
+            selectedKey={selectedDiffKey}
+            onSelectKey={setSelectedDiffKey}
+          />
+        )}
+      </aside>
 
       <div
         className="sidebar-resizer"
@@ -411,7 +483,7 @@ export default function App() {
                 onChange={(value) => changeLanguage(value)}
               />
             </div>
-            {index && !fatalError && (!allLoaded || loadingAll) && (
+            {view === 'browse' && index && !fatalError && (!allLoaded || loadingAll) && (
               <button
                 className="primary-button"
                 type="button"
@@ -425,38 +497,9 @@ export default function App() {
           </div>
         </header>
 
-        <div className="page-controls">
-          <div className="view-tabs" role="tablist" aria-label={t('app.tabsLabel')}>
-            <button
-              id="tab-browse"
-              className={`tab${view === 'browse' ? ' is-active' : ''}`}
-              role="tab"
-              aria-selected={view === 'browse'}
-              aria-controls="browse-view"
-              type="button"
-              onClick={() => handleViewChange('browse')}
-            >
-              {t('app.tabs.browse')}
-            </button>
-            {supportsDiff && (
-              <button
-                id="tab-review"
-                className={`tab${view === 'review' ? ' is-active' : ''}`}
-                role="tab"
-                aria-selected={view === 'review'}
-                aria-controls="review-view"
-                type="button"
-                onClick={() => handleViewChange('review')}
-              >
-                {t('app.tabs.review')}
-              </button>
-            )}
-          </div>
-        </div>
-
         <div className="main-content">
           {view === 'browse' ? (
-            <section id="browse-view" className="view" role="tabpanel" aria-labelledby="tab-browse">
+            <section id="browse-view" className="view" aria-label={t('app.browse.title')}>
               {fatalError ? (
                 <ErrorCard title={t('app.loadErrorTitle')} message={fatalError} />
               ) : (
@@ -491,12 +534,11 @@ export default function App() {
               )}
             </section>
           ) : (
-            <section id="review-view" className="view" role="tabpanel" aria-labelledby="tab-review">
+            <section id="review-view" className="view" aria-label={t('app.review.title')}>
               <DiffReview
-                index={index}
-                range={diffRange}
-                onRangeChange={setDiffRange}
-                onSubmit={handleDiffSubmit}
+                activeKind={diffKind}
+                selectedKey={selectedDiffKey}
+                onSelectKey={setSelectedDiffKey}
                 state={diffState}
               />
             </section>

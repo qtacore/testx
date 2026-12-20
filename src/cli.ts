@@ -35,7 +35,8 @@ Usage:
       Generate a case skeleton with a fresh UUID
 
   testx diff <base>..<head> [--format=json] [--root=<dir>]
-      Show semantic diff between two Git revisions (case, field, step, tag, format-only changes)
+      Show semantic diff between two Git revisions (case, field, step, tag, format-only changes);
+      INDEX reads the staging area and WORKTREE the working tree (e.g. HEAD..INDEX, HEAD..WORKTREE)
 
   testx merge-driver <base> <ours> <theirs>
       Git merge driver entry point: three-way field-level merge; exits 1 on conflict

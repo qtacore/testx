@@ -280,4 +280,72 @@ steps:
       assert.ok(badRevisionBody.error.length > 0);
     });
   });
+
+  it('computes semantic diffs against the index and working tree', async () => {
+    const dir = workspace(dirs, {
+      'cases/staged.testx.yaml': caseYaml(ID_CHANGE, 'Staged base'),
+      'cases/worktree.testx.yaml': caseYaml(ID_KEEP, 'Worktree base'),
+    });
+    initGitRepo(dir);
+    commitAll(dir, 'base');
+
+    writeFileSync(join(dir, 'cases/staged.testx.yaml'), caseYaml(ID_CHANGE, 'Staged edit'), 'utf8');
+    git(dir, ['add', 'cases/staged.testx.yaml']);
+    writeFileSync(join(dir, 'cases/worktree.testx.yaml'), caseYaml(ID_KEEP, 'Worktree edit'), 'utf8');
+    writeFileSync(join(dir, 'cases/untracked.testx.yaml'), caseYaml(ID_ADD, 'Untracked'), 'utf8');
+
+    interface Payload {
+      ok: boolean;
+      base: string;
+      head: string;
+      summary: { added: number; removed: number; modified: number; formatOnly: number };
+      added: { id?: string; file: string; data?: Record<string, unknown> }[];
+      removed: { id?: string; file: string; data?: Record<string, unknown> }[];
+      modified: {
+        id?: string;
+        file: string;
+        base?: Record<string, unknown>;
+        head?: Record<string, unknown>;
+      }[];
+      formatOnly: { id?: string; file: string }[];
+    }
+
+    await withServer(dir, async (server) => {
+      const stagedRes = await fetch(`${server.url}api/diff?range=${encodeURIComponent('HEAD..INDEX')}`);
+      assert.equal(stagedRes.status, 200);
+      const staged = (await stagedRes.json()) as Payload;
+      assert.equal(staged.ok, true);
+      assert.equal(staged.base, 'HEAD');
+      assert.equal(staged.head, 'INDEX');
+      assert.deepEqual(staged.summary, { added: 0, removed: 0, modified: 1, formatOnly: 0 });
+      assert.equal(staged.modified[0]?.file, 'cases/staged.testx.yaml');
+      assert.equal(staged.modified[0]?.base?.['title'], 'Staged base');
+      assert.equal(staged.modified[0]?.head?.['title'], 'Staged edit');
+
+      const worktreeRes = await fetch(`${server.url}api/diff?range=${encodeURIComponent('HEAD..WORKTREE')}`);
+      assert.equal(worktreeRes.status, 200);
+      const worktree = (await worktreeRes.json()) as Payload;
+      assert.equal(worktree.base, 'HEAD');
+      assert.equal(worktree.head, 'WORKTREE');
+      assert.deepEqual(worktree.summary, { added: 1, removed: 0, modified: 2, formatOnly: 0 });
+      assert.equal(worktree.added[0]?.file, 'cases/untracked.testx.yaml');
+      assert.equal(worktree.added[0]?.data?.['title'], 'Untracked');
+
+      const unstagedRes = await fetch(`${server.url}api/diff?range=${encodeURIComponent('INDEX..WORKTREE')}`);
+      assert.equal(unstagedRes.status, 200);
+      const unstaged = (await unstagedRes.json()) as Payload;
+      assert.equal(unstaged.base, 'INDEX');
+      assert.equal(unstaged.head, 'WORKTREE');
+      assert.deepEqual(unstaged.summary, { added: 1, removed: 0, modified: 1, formatOnly: 0 });
+      assert.equal(unstaged.modified[0]?.file, 'cases/worktree.testx.yaml');
+      assert.equal(unstaged.modified[0]?.base?.['title'], 'Worktree base');
+      assert.equal(unstaged.modified[0]?.head?.['title'], 'Worktree edit');
+
+      const mergeBase = await fetch(`${server.url}api/diff?range=${encodeURIComponent('HEAD...WORKTREE')}`);
+      assert.equal(mergeBase.status, 400);
+      const mergeBaseBody = (await mergeBase.json()) as { ok: boolean; error: string };
+      assert.equal(mergeBaseBody.ok, false);
+      assert.match(mergeBaseBody.error, /merge-base range does not support/);
+    });
+  });
 });

@@ -8,10 +8,10 @@ const en = {
   },
   app: {
     repositoryFallbackName: 'TestX repository',
-    tabsLabel: 'Views',
-    tabs: {
+    activity: {
+      label: 'Primary navigation',
       browse: 'Browse',
-      review: 'Review diff',
+      review: 'Review',
     },
     browse: {
       title: 'Browse cases',
@@ -110,9 +110,16 @@ const en = {
   },
   diff: {
     form: {
+      presetsLabel: 'Quick compare',
       rangeLabel: 'Revision range',
       submit: 'Load diff',
-      hint: 'Use <code>base..head</code> or <code>base...head</code> (merge-base), for example <code>main..HEAD</code> or <code>HEAD~3...HEAD</code>',
+      hint: 'Use <code>base..head</code> or <code>base...head</code> (merge-base), for example <code>main..HEAD</code>. <code>INDEX</code> reads the staging area and <code>WORKTREE</code> the working tree',
+      presets: {
+        uncommitted: 'Uncommitted',
+        staged: 'Staged',
+        unstaged: 'Unstaged',
+        lastCommit: 'Last commit',
+      },
     },
     loading: 'Computing semantic diff…',
     error: {
@@ -139,9 +146,14 @@ const en = {
       clearFilter: 'Show all',
       noMatches: 'No changed cases in this category.',
     },
+    panel: {
+      label: 'Diff review panel',
+    },
     detail: {
       label: 'Case change detail',
       movedFrom: 'Moved from {{file}}',
+      prev: 'Previous change',
+      next: 'Next change',
     },
     caseDiff: {
       addedNote: 'This case was added in this revision range.',

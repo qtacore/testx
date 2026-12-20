@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import logoUrl from '../../../../logo.svg';
 import { caseMatches, dirLabel, fileBase, hasActiveFilters, isSettled } from '../format.ts';
 import type { CaseEntry, Filters, RepoIndex } from '../types.ts';
 import { ChevronRightIcon, FolderIcon, SearchIcon } from '../icons.tsx';
@@ -208,15 +207,7 @@ export function Navigator({
   ];
 
   return (
-    <aside className="sidebar" aria-label={t('navigator.caseNavigation')}>
-      <div className="sidebar-brand">
-        <img className="brand-mark" src={logoUrl} alt="" aria-hidden="true" />
-        <div className="brand-text">
-          <span className="brand-name">testxify</span>
-          <span className="brand-sub">{t('navigator.brandSubtitle')}</span>
-        </div>
-      </div>
-
+    <>
       <div className="workspace-pill" title={title}>
         <FolderIcon className="workspace-icon" />
         <span className="workspace-name">{title}</span>
@@ -287,12 +278,12 @@ export function Navigator({
         )}
       </nav>
 
-      <footer className="sidebar-footer">
+      <footer className="panel-footer">
         <span className={`footer-dot ${footerTone}`} aria-hidden="true" />
         <span className="load-status" role="status" aria-live="polite">
           {loadStatus}
         </span>
       </footer>
-    </aside>
+    </>
   );
 }

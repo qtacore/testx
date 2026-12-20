@@ -61,6 +61,7 @@ examples/**/*.testx.yaml      # sample cases, one case per file
 **/.testx.yaml                # directory metadata/config; the outermost one marks the repo root
 .testx/index.json             # generated case index for the embedded frontend (testx testxify index)
 index.html                    # GitHub Pages entry page for the embedded viewer (loads the jsDelivr CDN bundle)
+index.local.html              # local preview page for the embedded viewer (loads the locally built dist/testxify/cdn/ bundle)
 .nojekyll                     # disables Jekyll on branch-based GitHub Pages so .testx/ is served
 .github/workflows/            # ci.yml (tests) and publish.yml (tests + npm release)
 .gitattributes                # registers *.testx.yaml with the testx merge driver
@@ -136,7 +137,7 @@ testx validate [path...] [--format=json]   # profile / schema / semantic / repos
 testx fmt [path...] [--check]              # canonical formatting; --check only reports
 testx show <case id> [--brief] [--format=json]
 testx new case --title=<title> [--dir=examples/auth] [--id=<uuid>] [--tag=auth] [--priority=P1]
-testx diff <base>..<head> [--format=json]  # semantic diff between two Git revisions
+testx diff <base>..<head> [--format=json]  # semantic diff between two Git revisions (INDEX / WORKTREE supported)
 testx merge-driver <base> <ours> <theirs>  # Git merge driver entry point
 testx schema [case|dir]                    # print JSON Schema
 testx testxify [path] [--host=...] [--port=...]  # serve the read-only viewer and diff review UI
@@ -152,7 +153,7 @@ Fixes field order, fixes step field order, sorts tags, normalizes flow style to 
 
 ## Semantic diff and merge
 
-`testx diff <base>..<head>` reads case files at both Git revisions and emits a semantic diff; `--format=json` returns a stable structure with `added`, `removed`, `modified`, and `formatOnly` arrays plus a `summary`. Modified entries report field changes, tag additions/removals, step changes (`added` / `removed` / `modified` / `reordered`), and `fromFile` when a case id moved to a different path. `base...head` resolves `base` to the merge-base commit. Formatting-only differences are listed separately and never reported as semantic changes.
+`testx diff <base>..<head>` reads case files at both Git revisions and emits a semantic diff; `--format=json` returns a stable structure with `added`, `removed`, `modified`, and `formatOnly` arrays plus a `summary`. Modified entries report field changes, tag additions/removals, step changes (`added` / `removed` / `modified` / `reordered`), and `fromFile` when a case id moved to a different path. `base...head` resolves `base` to the merge-base commit. Two reserved pseudo revisions compare uncommitted work: `INDEX` reads the staging area (for example `HEAD..INDEX` shows staged changes) and `WORKTREE` reads case files from the working tree, including untracked non-ignored `.testx.yaml` files (for example `HEAD..WORKTREE` shows all uncommitted changes and `INDEX..WORKTREE` shows unstaged changes). `...` is not supported with `INDEX` or `WORKTREE`. Formatting-only differences are listed separately and never reported as semantic changes.
 
 `testx merge-driver %O %A %B` implements a three-way field-level merge for Git:
 
@@ -206,7 +207,7 @@ Diagnostics include file, line/column, JSON Pointer path, and a fix hint. `--for
 `testx testxify [path] [--host=127.0.0.1] [--port=4173]` (or `pnpm testxify [path] --port=4173` from a clone, which rebuilds the browser UI first) starts a local read-only web UI. The browser frontend is a React 19 + TypeScript app under `src/testxify/web/` bundled with Vite into `dist/testxify/web/`; the server serves those built assets, raw case files, and a small API over the repository:
 
 - **Browse**: case tree grouped by directory, lazy-loaded case parsing per directory, case detail rendering (steps, preconditions, tags, metadata), and filtering by status, priority, tag, and free text. The browser parses `.testx.yaml` files with the bundled `yaml` browser build.
-- **Review diff**: enter a Git range (`base..head` or `base...head`) to browse changed cases in a changed-case tree grouped by directory and status (added, modified, removed, format-only). Selecting a case renders it in the case view with inline highlights for changed fields, tags, preconditions, and steps; the diff API includes parsed base/head case data for this rendering.
+- **Review diff**: pick a quick preset from the range dropdown (uncommitted, staged, unstaged, last commit) or enter a custom Git range (`base..head` or `base...head`) to browse changed cases in a changed-case tree grouped by directory and status (added, modified, removed, format-only). `INDEX` compares the staging area and `WORKTREE` the working tree (`HEAD..INDEX`, `HEAD..WORKTREE`, `INDEX..WORKTREE`). Selecting a case renders it in the case view with inline highlights for changed fields, tags, preconditions, and steps; the diff API includes parsed base/head case data for this rendering. The active view and diff range are reflected in the URL (`?view=review&range=HEAD..INDEX`), so links are shareable and browser back/forward navigates between views and ranges.
 - **Performance**: only directory metadata and case paths are listed up front; case contents load per directory on demand.
 - **Read-only**: writing edits back (`serve --write`) is intentionally not implemented yet; cases stay edited through Git and `testx fmt`.
 - **Localization**: the UI supports English and Simplified Chinese (`zh-CN`), picked from `?lang=`, the `testxify.locale` localStorage key, or the browser language, and switchable from the page header. Case data and DSL enum values stay untranslated.
@@ -253,6 +254,7 @@ Then enable GitHub Pages for the branch. This repository uses branch deployment:
 - **Data base**: the bundle reads `.testx/index.json` and the case files relative to the page directory, so `index.html` belongs at the repository root. Put the page elsewhere, or serve the cases from another path, with `<script src="..." data-base="../">`.
 - **`.testx/` on GitHub Pages**: Jekyll skips dot-directories, so an empty `.nojekyll` file at the published root is required with branch-based deployment; otherwise `.testx/index.json` returns 404. Deploying with GitHub Actions instead would not run Jekyll.
 - **No review diff**: the browser has no Git access, so the Review tab is hidden; browsing, filtering, and localization behave like the served UI.
+- **Local preview**: run `pnpm build:web:cdn`, serve the repository root over HTTP (for example `python3 -m http.server 4175 --bind 127.0.0.1`), and open `index.local.html`. It is a copy of `index.html` that loads the locally built `dist/testxify/cdn/testxify.js` / `testxify.css` instead of jsDelivr, so it cannot be served from GitHub Pages (where `dist/` is not published).
 - **Read-only**, and it needs HTTP: `file://` cannot fetch the index or the case files.
 - **Deterministic index**: `.testx/index.json` carries no timestamp and no local directory name, so regenerating it changes the file only when the cases changed. The pre-commit hook regenerates and re-stages it whenever a commit touches a `*.testx.yaml` or `.testx.yaml` file.
 - **Hook installation**: `testx testxify hook install` writes a marked block into the hooks directory git actually uses, inserting it before any `exec` line so it still runs, and `testx testxify hook uninstall` removes only that block. It refuses hooks paths shared with other repositories (`core.hooksPath` pointing outside the repository); set a repository-local path first, for example `git config core.hooksPath .githooks`.

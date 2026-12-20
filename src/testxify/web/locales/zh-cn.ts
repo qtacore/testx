@@ -11,10 +11,10 @@ const zhCN: TranslationShape<typeof en> = {
   },
   app: {
     repositoryFallbackName: 'TestX 仓库',
-    tabsLabel: '视图',
-    tabs: {
+    activity: {
+      label: '主导航',
       browse: '浏览',
-      review: '审查差异',
+      review: '审查',
     },
     browse: {
       title: '浏览用例',
@@ -113,9 +113,16 @@ const zhCN: TranslationShape<typeof en> = {
   },
   diff: {
     form: {
+      presetsLabel: '快速对比',
       rangeLabel: '修订范围',
       submit: '加载差异',
-      hint: '使用 <code>base..head</code> 或 <code>base...head</code>（merge-base），例如 <code>main..HEAD</code> 或 <code>HEAD~3...HEAD</code>',
+      hint: '使用 <code>base..head</code> 或 <code>base...head</code>（merge-base），例如 <code>main..HEAD</code>。<code>INDEX</code> 读取暂存区，<code>WORKTREE</code> 读取工作区',
+      presets: {
+        uncommitted: '未提交',
+        staged: '暂存区',
+        unstaged: '未暂存',
+        lastCommit: '上次提交',
+      },
     },
     loading: '正在计算语义差异…',
     error: {
@@ -142,9 +149,14 @@ const zhCN: TranslationShape<typeof en> = {
       clearFilter: '显示全部',
       noMatches: '此分类下没有变更用例。',
     },
+    panel: {
+      label: '差异审查面板',
+    },
     detail: {
       label: '用例变更详情',
       movedFrom: '移动自 {{file}}',
+      prev: '上一个变更',
+      next: '下一个变更',
     },
     caseDiff: {
       addedNote: '该用例在此修订范围内被新增。',

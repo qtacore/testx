@@ -6,6 +6,7 @@
  * - `/api/index`: directory/case index scanned from the repository
  * - `/api/file?path=...`: raw case or `.testx.yaml` metadata file
  * - `/api/diff?range=base..head`: semantic diff between two Git revisions
+ *   (`INDEX` reads the staging area, `WORKTREE` the working tree)
  */
 
 import { existsSync, readFileSync, statSync } from 'node:fs';

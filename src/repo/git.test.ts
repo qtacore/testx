@@ -82,6 +82,8 @@ describe('git diff ranges', () => {
   it('parses base..head and base...head ranges', () => {
     assert.deepEqual(parseRange('base..head'), { base: 'base', head: 'head' });
     assert.deepEqual(parseRange('main...feature'), { base: 'main', head: 'feature' });
+    assert.deepEqual(parseRange('HEAD..WORKTREE'), { base: 'HEAD', head: 'WORKTREE' });
+    assert.deepEqual(parseRange('INDEX..WORKTREE'), { base: 'INDEX', head: 'WORKTREE' });
     assert.equal(parseRange('HEAD'), undefined);
     assert.equal(parseRange('..HEAD'), undefined);
     assert.equal(parseRange('HEAD..'), undefined);
@@ -192,6 +194,125 @@ steps:
     const result = run(dir, ['diff', 'HEAD']);
     assert.equal(result.status, 2);
     assert.match(result.stderr, /invalid revision range/);
+  });
+
+  it('compares the staging area and working tree with INDEX and WORKTREE', () => {
+    const dir = initRepo();
+    write(dir, 'cases/committed.testx.yaml', caseYaml({ id: ID_A, title: 'Committed' }));
+    write(dir, 'cases/staged.testx.yaml', caseYaml({ id: ID_B, title: 'Staged base' }));
+    write(dir, 'cases/unstaged.testx.yaml', caseYaml({ id: ID_R, title: 'Unstaged base' }));
+    write(dir, 'cases/removed.testx.yaml', caseYaml({ id: ID_F, title: 'Removed' }));
+    commitAll(dir, 'base');
+
+    write(dir, 'cases/staged.testx.yaml', caseYaml({ id: ID_B, title: 'Staged edit' }));
+    write(dir, 'cases/staged-added.testx.yaml', caseYaml({ id: ID_M, title: 'Staged added' }));
+    git(dir, ['add', 'cases/staged.testx.yaml', 'cases/staged-added.testx.yaml']);
+    write(dir, 'cases/staged.testx.yaml', caseYaml({ id: ID_B, title: 'Worktree edit' }));
+    write(dir, 'cases/unstaged.testx.yaml', caseYaml({ id: ID_R, title: 'Unstaged edit' }));
+    git(dir, ['rm', '-q', 'cases/removed.testx.yaml']);
+    write(
+      dir,
+      'cases/untracked.testx.yaml',
+      caseYaml({ id: '550e8400-e29b-41d4-a716-446655440005', title: 'Untracked' }),
+    );
+    write(dir, '.gitignore', 'ignored/\n');
+    write(
+      dir,
+      'ignored/ignored.testx.yaml',
+      caseYaml({ id: '550e8400-e29b-41d4-a716-446655440009', title: 'Ignored' }),
+    );
+
+    interface Payload {
+      base: string;
+      head: string;
+      summary: { added: number; removed: number; modified: number; formatOnly: number };
+      added: { file: string }[];
+      removed: { file: string }[];
+      modified: { file: string; fields: { field: string; from?: unknown; to?: unknown }[] }[];
+      formatOnly: { file: string }[];
+    }
+
+    const stagedResult = run(dir, ['diff', 'HEAD..INDEX', '--format=json']);
+    assert.equal(stagedResult.status, 0, stagedResult.stderr);
+    const staged = JSON.parse(stagedResult.stdout) as Payload;
+    assert.equal(staged.base, 'HEAD');
+    assert.equal(staged.head, 'INDEX');
+    assert.deepEqual(staged.summary, { added: 1, removed: 1, modified: 1, formatOnly: 0 });
+    assert.deepEqual(
+      staged.added.map((item) => item.file),
+      ['cases/staged-added.testx.yaml'],
+    );
+    assert.deepEqual(
+      staged.removed.map((item) => item.file),
+      ['cases/removed.testx.yaml'],
+    );
+    assert.deepEqual(
+      staged.modified.map((item) => item.file),
+      ['cases/staged.testx.yaml'],
+    );
+    assert.deepEqual(staged.modified[0]?.fields, [{ field: 'title', from: 'Staged base', to: 'Staged edit' }]);
+
+    const worktreeResult = run(dir, ['diff', 'HEAD..WORKTREE', '--format=json']);
+    assert.equal(worktreeResult.status, 0, worktreeResult.stderr);
+    const worktree = JSON.parse(worktreeResult.stdout) as Payload;
+    assert.equal(worktree.base, 'HEAD');
+    assert.equal(worktree.head, 'WORKTREE');
+    assert.deepEqual(worktree.summary, { added: 2, removed: 1, modified: 2, formatOnly: 0 });
+    assert.deepEqual(worktree.added.map((item) => item.file).sort(), [
+      'cases/staged-added.testx.yaml',
+      'cases/untracked.testx.yaml',
+    ]);
+    assert.deepEqual(
+      worktree.removed.map((item) => item.file),
+      ['cases/removed.testx.yaml'],
+    );
+    const stagedInWorktree = worktree.modified.find((item) => item.file === 'cases/staged.testx.yaml');
+    assert.deepEqual(stagedInWorktree?.fields, [{ field: 'title', from: 'Staged base', to: 'Worktree edit' }]);
+    const unstagedInWorktree = worktree.modified.find((item) => item.file === 'cases/unstaged.testx.yaml');
+    assert.deepEqual(unstagedInWorktree?.fields, [{ field: 'title', from: 'Unstaged base', to: 'Unstaged edit' }]);
+
+    const unstagedResult = run(dir, ['diff', 'INDEX..WORKTREE', '--format=json']);
+    assert.equal(unstagedResult.status, 0, unstagedResult.stderr);
+    const unstaged = JSON.parse(unstagedResult.stdout) as Payload;
+    assert.equal(unstaged.base, 'INDEX');
+    assert.equal(unstaged.head, 'WORKTREE');
+    assert.deepEqual(unstaged.summary, { added: 1, removed: 0, modified: 2, formatOnly: 0 });
+    assert.deepEqual(
+      unstaged.added.map((item) => item.file),
+      ['cases/untracked.testx.yaml'],
+    );
+    const stagedInUnstaged = unstaged.modified.find((item) => item.file === 'cases/staged.testx.yaml');
+    assert.deepEqual(stagedInUnstaged?.fields, [{ field: 'title', from: 'Staged edit', to: 'Worktree edit' }]);
+    const unstagedInUnstaged = unstaged.modified.find((item) => item.file === 'cases/unstaged.testx.yaml');
+    assert.deepEqual(unstagedInUnstaged?.fields, [{ field: 'title', from: 'Unstaged base', to: 'Unstaged edit' }]);
+
+    const subdirResult = run(join(dir, 'cases'), ['diff', 'HEAD..INDEX', '--format=json']);
+    assert.equal(subdirResult.status, 0, subdirResult.stderr);
+    const subdir = JSON.parse(subdirResult.stdout) as Payload;
+    assert.deepEqual(
+      subdir.added.map((item) => item.file),
+      ['staged-added.testx.yaml'],
+    );
+    assert.deepEqual(
+      subdir.removed.map((item) => item.file),
+      ['removed.testx.yaml'],
+    );
+    assert.deepEqual(
+      subdir.modified.map((item) => item.file),
+      ['staged.testx.yaml'],
+    );
+  });
+
+  it('rejects merge-base ranges with INDEX or WORKTREE', () => {
+    const dir = initRepo();
+    write(dir, 'cases/a.testx.yaml', caseYaml({ id: ID_A, title: 'A' }));
+    commitAll(dir, 'base');
+
+    for (const spec of ['HEAD...INDEX', 'WORKTREE...HEAD']) {
+      const result = run(dir, ['diff', spec]);
+      assert.equal(result.status, 2);
+      assert.match(result.stderr, /merge-base range does not support/);
+    }
   });
 });
 
