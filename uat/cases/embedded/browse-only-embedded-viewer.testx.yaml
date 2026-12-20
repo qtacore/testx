@@ -1,0 +1,41 @@
+schema: testx/case@1
+id: f20ea893-b6cf-4ab3-af47-aa70a34fcd50
+title: Embedded testxify renders correctly over plain HTTP in browse-only mode
+status: active
+priority: P1
+tags:
+  - browse
+  - embedded
+  - testxify
+  - uat-smoke
+preconditions:
+  - The CDN bundle is built from the target revision (`pnpm build:web:cdn`) and `.testx/index.json` is up to date (`node dist/cli.js testxify index --check`)
+  - A plain static HTTP server serves the repository root; no testxify server, Git backend, or `/api/` endpoint is running
+  - The embedded preview page `index.local.html` is opened in a browser at a desktop viewport of about 1440x900
+  - The repository contains multiple case directories so the tree, search, and filters can be exercised
+steps:
+  - action: Open the embedded preview page over HTTP and wait until the repository index and case tree have loaded
+    expect: The repository heading, case/directory/loaded summary counts, and the case tree with directories are visible; the console has no uncaught errors and the requests for the bundle, stylesheet, `.testx/index.json`, and loaded case files succeed
+    note: Keep the console and network panel available and capture a full-page screenshot of the initial view
+  - action: Inspect the overall layout at the desktop viewport, then resize the window to a narrow width (for example 900px) and back
+    expect: The activity bar, navigation sidebar, and main content area are aligned and fully visible; no panels or text overlap, no essential control or text is clipped, and no horizontal page scrollbar appears at either width
+    note: Capture screenshots at both widths and report any visual defect with its location
+  - action: Inspect the activity bar and the landing content for any functionality other than browsing
+    expect: The activity bar contains only the Browse entry; there is no Review entry, diff form, or card or prompt telling the user to switch to Review diff, and no edit, create, or save controls are shown
+    note: This is the browse-only guarantee of the embedded bundle; any Review-related prompt in embedded mode is a defect
+  - action: Open the same page with `?view=review` appended to the URL and reload
+    expect: The viewer stays in Browse mode; no Review view or diff form is rendered, no error card appears, and the case tree remains usable
+  - action: Expand directories in the case tree and select a case that has tags, preconditions, and multiple steps
+    expect: The selected case is highlighted in the tree and the detail pane shows its title, id, tags, priority, preconditions, and all steps with their action and expect text in order
+  - action: Enter a search term that matches a subset of cases, then a term that matches no cases, then clear the filters
+    expect: The matching-cases count and tree update to the matching subset, a no-match search shows the explicit empty-state message, and clearing filters restores the full tree and counts
+  - action: Switch the UI language to Simplified Chinese and back to English
+    expect: Static UI labels switch language while case titles and case data remain untranslated; the layout stays intact and the activity bar still offers only Browse
+  - action: Inspect the network requests recorded while loading the page, selecting a case, and changing filters
+    expect: All viewer data comes from static file requests only (the page, bundle assets, `.testx/index.json`, and `*.testx.yaml` case files); no request goes to `/api/` paths and no testxify server or Git backend is involved
+meta:
+  uat:
+    surface: embedded
+    environment:
+      - browser
+      - static-http-server

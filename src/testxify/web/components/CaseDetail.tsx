@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { supportsDiff } from '@testxify/source';
 import { fileBase, formatUnknown, isRecord } from '../format.ts';
 import type { CaseData, CaseEntry, RepoIndex } from '../types.ts';
 import { ErrorCard } from './ErrorCard.tsx';
@@ -26,7 +27,7 @@ function Welcome() {
   return (
     <div className="welcome">
       <h2>{t('caseDetail.welcome.title')}</h2>
-      <p>{t('caseDetail.welcome.description')}</p>
+      <p>{t(supportsDiff ? 'caseDetail.welcome.description' : 'caseDetail.welcome.descriptionBrowseOnly')}</p>
       <div className="welcome-notes">
         <div className="welcome-note">
           <strong>{t('caseDetail.welcome.browse.title')}</strong>
@@ -36,10 +37,12 @@ function Welcome() {
           <strong>{t('caseDetail.welcome.filter.title')}</strong>
           <span>{t('caseDetail.welcome.filter.text')}</span>
         </div>
-        <div className="welcome-note">
-          <strong>{t('caseDetail.welcome.review.title')}</strong>
-          <span>{t('caseDetail.welcome.review.text')}</span>
-        </div>
+        {supportsDiff && (
+          <div className="welcome-note">
+            <strong>{t('caseDetail.welcome.review.title')}</strong>
+            <span>{t('caseDetail.welcome.review.text')}</span>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -5,7 +5,8 @@
       "path": "",
       "cases": [],
       "dirs": [
-        "examples"
+        "examples",
+        "uat"
       ]
     },
     "examples": {
@@ -95,6 +96,29 @@
         "examples/zh-cn/order-cancel-refund.testx.yaml",
         "examples/zh-cn/search-no-result.testx.yaml",
         "examples/zh-cn/sms-login-code.testx.yaml"
+      ],
+      "dirs": []
+    },
+    "uat": {
+      "path": "uat",
+      "title": "User acceptance tests",
+      "description": "Agent-driven acceptance cases for TestX, executed by the dedicated UAT agent (see uat/AGENTS.md)",
+      "cases": [],
+      "dirs": [
+        "uat/cases"
+      ]
+    },
+    "uat/cases": {
+      "path": "uat/cases",
+      "cases": [],
+      "dirs": [
+        "uat/cases/embedded"
+      ]
+    },
+    "uat/cases/embedded": {
+      "path": "uat/cases/embedded",
+      "cases": [
+        "uat/cases/embedded/browse-only-embedded-viewer.testx.yaml"
       ],
       "dirs": []
     }

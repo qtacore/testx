@@ -1,0 +1,22 @@
+schema: testx/dir@1
+title: User acceptance tests
+description: Agent-driven acceptance cases for TestX, executed by the dedicated UAT agent (see uat/AGENTS.md)
+meta:
+  uat:
+    description: Optional execution hints for the dedicated UAT agent
+    schema:
+      type: object
+      additionalProperties: false
+      properties:
+        surface:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]*$'
+          description: Product area the case exercises (for example cli, testxify, embedded, git, docs, agent)
+        environment:
+          type: array
+          uniqueItems: true
+          maxItems: 10
+          items:
+            type: string
+            pattern: '^[a-z0-9][a-z0-9-]*$'
+          description: Environment capabilities the case needs (for example browser, temp-git-repo, npm-registry)

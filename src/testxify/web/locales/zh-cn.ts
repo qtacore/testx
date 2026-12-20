@@ -82,6 +82,7 @@ const zhCN: TranslationShape<typeof en> = {
       title: '选择一个用例进行查看。',
       description:
         '从左侧树中打开用例以查看其步骤、前置条件和元数据。切换到“审查差异”即可在不离开仓库的情况下比较两个 Git 修订。',
+      descriptionBrowseOnly: '从左侧树中打开用例以查看其步骤、前置条件和元数据。',
       browse: {
         title: '浏览',
         text: '用例按目录按需加载，因此大型仓库也能快速打开。',

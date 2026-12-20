@@ -5,7 +5,7 @@ Last updated: 2026-12-18
 ## Purpose
 
 This document is the working plan for TestX: the problem we are solving, the design
-decisions already made, the current state, and the staged roadmap. `README.md` is the
+decisions already made, the current state, and the staged roadmap. `README.md` and `docs/` are the
 user-facing reference for the DSL and CLI; this document covers direction, scope
 boundaries, and sequencing.
 
@@ -58,7 +58,7 @@ TestX puts test cases and test plans into the repository as structured files
 | Runtime           | TypeScript, Node.js >= 24 (verified on 24 and 26), pnpm 10, TypeScript 7, React 19 + Vite for the testxify frontend                                                                     | Core is written once and shared by the CLI and the future `testxify`                                                                                                         |
 | testxify delivery | Read-only command `testx testxify [path]` in the same CLI; React 19 + TypeScript browser frontend bundled with Vite into `dist/testxify/web/`; browser-side YAML parsing                | One TypeScript toolchain and no separate frontend package; `--write` stays a later opt-in                                                                                    |
 | CLI contract      | Exit codes 0 (ok) / 1 (validation or check failed) / 2 (usage or runtime error); `--format=json` on every command                                                                       | Scripts and agents need stable, unambiguous signals                                                                                                                          |
-| Error codes       | Stable contract: only add codes, never rename or reuse retired ones (see `README.md`)                                                                                                   | Agents branch on codes, not on message text                                                                                                                                  |
+| Error codes       | Stable contract: only add codes, never rename or reuse retired ones (see `docs/cli.md`)                                                                                                 | Agents branch on codes, not on message text                                                                                                                                  |
 
 ## Architecture (as built in v0)
 

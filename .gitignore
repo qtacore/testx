@@ -6,6 +6,9 @@ dist/
 # Local scratch scripts
 /tmp/
 
+# UAT run artifacts (reports, evidence, temporary workspaces)
+uat/.runs/
+
 # npx skills managed skills
 .agents/skills/design-taste-frontend
 

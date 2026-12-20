@@ -79,6 +79,7 @@ const en = {
       title: 'Pick a case to inspect.',
       description:
         'Open a case from the tree to read its steps, preconditions, and metadata. Switch to Review diff to compare two Git revisions without leaving the repository.',
+      descriptionBrowseOnly: 'Open a case from the tree to read its steps, preconditions, and metadata.',
       browse: {
         title: 'Browse',
         text: 'Cases load per directory on demand, so large repositories open quickly.',
