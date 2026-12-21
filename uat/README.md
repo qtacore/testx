@@ -22,6 +22,10 @@ case becomes deterministic enough to automate, move it to the unit or e2e suites
 - `uat/.testx.yaml` - directory metadata and the optional `meta.uat` namespace.
 - `uat/cases/**/*.testx.yaml` - UAT cases, one case per file. Group cases by area in
   subdirectories, adding `.testx.yaml` metadata there when useful.
+- `uat/scripts/` - tracked helper scripts for cases that need generated fixtures or
+  observation tooling (for example `uat/scripts/diff-review/` for the diff review
+  consistency case). Helpers may read the checkout and the built product, but all
+  generated fixtures, screenshots, and reports go under `uat/.runs/<run-id>/`.
 - `uat/AGENTS.md` - contract for the dedicated UAT executor agent: inputs, procedure,
   evidence rules, guardrails, and report format.
 - `uat/.runs/` - local run output (gitignored, hidden from the TestX scanner and Prettier):
@@ -92,6 +96,22 @@ Scope forms:
 The executor builds the target revision, runs each selected case in an isolated workspace,
 saves evidence, and writes a report under `uat/.runs/<run-id>/`. Run output is never
 committed and never written back into case files.
+
+## Diff review consistency case
+
+`uat/cases/testxify/diff-review-view-consistency.testx.yaml` generates a fixture
+repository under the run workspace, captures annotated screenshots and DOM facts of the
+built `testxify` review view, and checks that the rendered display matches the semantic
+diff API data. It is a regression case (not tagged `uat-smoke`) and is required only when
+a change touches diff-related functionality: the semantic diff engine, the review view
+components/styles/labels, the `/api/diff` endpoint, or the Git range/case loading used by
+review. For changes outside those areas it is not required; `test-agent` records the
+conditional check as not applicable with the reason. The exact trigger list and the
+`test-agent` responsibility for judging change-versus-display consistency are defined in
+`TESTINGS.md` and `.agents/agents/test-agent.md`.
+
+The helper scripts live in `uat/scripts/diff-review/` and are documented in
+`uat/scripts/diff-review/README.md`.
 
 ## Release flow
 

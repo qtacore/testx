@@ -43,7 +43,7 @@ src/                          # CLI and core library by layer; tests colocated a
   testdata/                   # YAML fixtures used by validate.test.ts
 vite.config.ts                # Vite config for the testxify browser UI and the CDN bundle (root src/testxify/web, output dist/testxify/web; --mode cdn builds the library/IIFE bundle with fixed testxify.js / testxify.css names, @testxify/source -> embed.ts, output dist/testxify/cdn)
 e2e/                          # end-to-end CLI tests against the built dist/cli.js
-uat/                          # agent-driven user acceptance tests (see uat/README.md); uat/.runs/ is local and gitignored
+uat/                          # agent-driven user acceptance tests (see uat/README.md); uat/scripts/ holds tracked case helpers; uat/.runs/ is local and gitignored
 examples/**/*.testx.yaml      # sample cases, one case per file
 **/.testx.yaml                # directory metadata/config; the outermost one marks the repo root
 .testx/index.json             # generated case index for the embedded frontend (testx testxify index)
@@ -92,4 +92,4 @@ GitHub Pages serves this repository directly from the `main` branch root. Enable
 
 ## User acceptance tests (UAT)
 
-The repository manages its own agent-driven UAT under `uat/`. Cases live in `uat/cases/**/*.testx.yaml` and cover acceptance journeys that are not suitable for e2e automation; the dedicated executor agent defined by `uat/AGENTS.md` executes them against a target revision and records evidence and reports under `uat/.runs/`. See `uat/README.md` for scope, authoring, and run conventions.
+The repository manages its own agent-driven UAT under `uat/`. Cases live in `uat/cases/**/*.testx.yaml` and cover acceptance journeys that are not suitable for e2e automation; the dedicated executor agent defined by `uat/AGENTS.md` executes them against a target revision and records evidence and reports under `uat/.runs/`. Cases that need generated fixtures or capture tooling use tracked helper scripts under `uat/scripts/` (for example `uat/scripts/diff-review/` for the diff review consistency case), which still write all generated files under the run directory. See `uat/README.md` for scope, authoring, and run conventions.

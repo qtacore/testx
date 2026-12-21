@@ -1224,6 +1224,14 @@ pre,
   overflow-x: auto;
 }
 
+.meta-json-code {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 /* Diff review */
 
 .diff-form {
@@ -2024,24 +2032,36 @@ pre,
 
 .diff-old-block,
 .diff-new-block {
-  display: block;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
   padding: 3px 8px;
-  border-left: 3px solid transparent;
   border-radius: var(--radius-xs);
+}
+
+.diff-block-text {
+  flex: 1;
+  min-width: 0;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .diff-old-block {
-  border-left-color: var(--removed);
   background: var(--removed-soft);
   color: var(--ink-2);
 }
 
+.diff-old-block .diff-marker {
+  color: var(--removed);
+}
+
 .diff-new-block {
-  border-left-color: var(--added);
   background: var(--added-soft);
   color: var(--ink);
+}
+
+.diff-new-block .diff-marker {
+  color: var(--added);
 }
 
 .case-tag.is-added {
@@ -2165,14 +2185,50 @@ pre,
   gap: 8px;
 }
 
+.diff-meta-stack .meta-json {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
 .meta-json.is-removed {
   border-color: var(--removed-line);
   background: var(--removed-soft);
 }
 
+.meta-json.is-removed .diff-marker {
+  color: var(--removed);
+}
+
 .meta-json.is-added {
   border-color: var(--added-line);
   background: var(--added-soft);
+}
+
+.meta-json.is-added .diff-marker {
+  color: var(--added);
+}
+
+/* Old values in changed and removed content are struck through consistently */
+.diff-del,
+.diff-old-line,
+.diff-old-block .diff-block-text,
+.case-status.is-old,
+.case-tag.is-removed,
+.diff-list-item.is-removed > span:not(.diff-marker),
+.diff-step.is-removed .step-value,
+.meta-json.is-removed .meta-json-code,
+.case-diff.is-removed .case-header h2,
+.case-diff.is-removed .case-description,
+.case-diff.is-removed .case-status,
+.case-diff.is-removed .case-meta .meta-value,
+.case-diff.is-removed .case-fact dd,
+.case-diff.is-removed .preconditions li,
+.case-diff.is-removed .step-value,
+.case-diff.is-removed .meta-json-code {
+  text-decoration: line-through;
+  text-decoration-color: var(--removed);
+  text-decoration-thickness: 1px;
 }
 
 .diff-field-list {

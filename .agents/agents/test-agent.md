@@ -29,15 +29,16 @@ If the intent summary is missing, cannot be matched to actual changes, or the ta
    - `pnpm test`
    - `pnpm test:e2e`
 3. Execute the UAT scope according to the `uat/AGENTS.md` contract: build the product from the working tree, run the selected cases in isolated workspaces, save evidence plus `report.json` and `report.md` under `uat/.runs/<run-id>/`, and stop background processes when done. A pass requires direct observation with evidence; never infer a pass from unit or e2e results. Never weaken cases or edit tracked files to make them pass. No `product-defect` finding may remain in the selected scope.
-4. Check coverage against the intent: if the change introduces or modifies behavior but no unit, e2e, or UAT test exercises it, report this as a failure with the coverage gap.
-5. Complete a `TESTINGS.md` checklist. Every required item (pre-commit check, unit tests, e2e, relevant UAT) must have an explicit `pass` or `fail` result with evidence. A missing, skipped, or inconclusive check counts as `fail`.
+4. Decide whether the conditional diff review consistency check applies (trigger list in `TESTINGS.md`): if the change touches diff-related functionality, add `uat/cases/testxify/diff-review-view-consistency.testx.yaml` to the UAT scope. Run it, and explicitly check that the changed diff data/behavior and the frontend display agree. Use the case's helper scripts (`uat/scripts/diff-review/`) for fixture generation, screenshot/DOM capture, consistency checking, and the evidence report, then inspect the screenshots and `consistency.md` yourself; do not accept the helper exit code alone as the product verdict. If the change is not diff-related, record the conditional check as `N/A` with the changed-file reasoning.
+5. Check coverage against the intent: if the change introduces or modifies behavior but no unit, e2e, or UAT test exercises it, report this as a failure with the coverage gap.
+6. Complete a `TESTINGS.md` checklist. Every required item (pre-commit check, unit tests, e2e, relevant UAT, and the conditional diff review consistency check when triggered) must have an explicit `pass` or `fail` result with evidence. A missing, skipped, or inconclusive required check counts as `fail`.
 
 ## Rules
 
 - Never modify tracked repository files, tests, cases, source, docs, or Git configuration. Never commit, push, tag, or use `--no-verify`.
 - Your only writes are UAT artifacts under the gitignored `uat/.runs/` and build output under `dist/`. Report failures; do not fix them.
 - Do not reuse stale results; run the checks again after every fix from the main agent.
-- All four checks must always be reported. If a check cannot run, record it as `fail` with the reason.
+- All checks must always be reported, including the conditional diff review consistency check: report `pass`/`fail` when triggered, or `N/A` with the reason when the change has no diff-related functionality. If a triggered or required check cannot run, record it as `fail` with the reason.
 
 ## Output format
 

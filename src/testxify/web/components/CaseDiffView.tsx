@@ -115,18 +115,18 @@ function buildStepEntries(item: ChangedCase, viewData: CaseData): StepEntry[] {
   return entries;
 }
 
-function StatusPill({ value }: { value: string }) {
+function StatusPill({ value, old = false }: { value: string; old?: boolean }) {
   return (
-    <span className={`case-status status-${value}`}>
+    <span className={`case-status status-${value}${old ? ' is-old' : ''}`}>
       <span className="status-dot" aria-hidden="true" />
       {value}
     </span>
   );
 }
 
-function StatusValue({ value }: { value: unknown }) {
+function StatusValue({ value, old = false }: { value: unknown; old?: boolean }) {
   return typeof value === 'string' ? (
-    <StatusPill value={value} />
+    <StatusPill value={value} old={old} />
   ) : (
     <span className="diff-del">{formatUnknown(value)}</span>
   );
@@ -149,11 +149,35 @@ function MetaField({ label, value, change }: { label: string; value: string | nu
   );
 }
 
+function DiffBlock({ kind, value }: { kind: 'removed' | 'added'; value: unknown }) {
+  return (
+    <span className={kind === 'removed' ? 'diff-old-block' : 'diff-new-block'}>
+      <span className="diff-marker" aria-hidden="true">
+        {kind === 'removed' ? '−' : '+'}
+      </span>
+      <span className="diff-block-text">{formatUnknown(value)}</span>
+    </span>
+  );
+}
+
+function MetaJsonBlock({ value, kind }: { value: unknown; kind?: 'removed' | 'added' }) {
+  return (
+    <pre className={`meta-json${kind === undefined ? '' : ` is-${kind}`}`}>
+      {kind !== undefined && (
+        <span className="diff-marker" aria-hidden="true">
+          {kind === 'removed' ? '−' : '+'}
+        </span>
+      )}
+      <code className="meta-json-code">{JSON.stringify(value, null, 2)}</code>
+    </pre>
+  );
+}
+
 function ChangedFieldValue({ change }: { change: FieldChange }) {
   return (
     <span className="diff-field-values">
-      {'from' in change && <span className="diff-old-block">{formatUnknown(change.from)}</span>}
-      {'to' in change && <span className="diff-new-block">{formatUnknown(change.to)}</span>}
+      {'from' in change && <DiffBlock kind="removed" value={change.from} />}
+      {'to' in change && <DiffBlock kind="added" value={change.to} />}
     </span>
   );
 }
@@ -341,7 +365,7 @@ export function CaseDiffView({ item }: { item: ChangedCase }) {
             {(statusChange !== undefined || headStatus !== null) &&
               (statusChange !== undefined ? (
                 <span className="diff-inline">
-                  {'from' in statusChange && <StatusValue value={statusChange.from} />}
+                  {'from' in statusChange && <StatusValue value={statusChange.from} old />}
                   {'to' in statusChange && <StatusValue value={statusChange.to} />}
                 </span>
               ) : headStatus !== null ? (
@@ -359,10 +383,8 @@ export function CaseDiffView({ item }: { item: ChangedCase }) {
         </h2>
         {descriptionChange !== undefined ? (
           <div className="case-description diff-stacked-text">
-            {'from' in descriptionChange && (
-              <span className="diff-old-block">{formatUnknown(descriptionChange.from)}</span>
-            )}
-            {'to' in descriptionChange && <span className="diff-new-block">{formatUnknown(descriptionChange.to)}</span>}
+            {'from' in descriptionChange && <DiffBlock kind="removed" value={descriptionChange.from} />}
+            {'to' in descriptionChange && <DiffBlock kind="added" value={descriptionChange.to} />}
           </div>
         ) : headDescription !== null ? (
           <p className="case-description">{headDescription}</p>
@@ -459,13 +481,11 @@ export function CaseDiffView({ item }: { item: ChangedCase }) {
           <h3>{t('caseDetail.metaSection')}</h3>
           {metaChange !== undefined ? (
             <div className="diff-meta-stack">
-              {'from' in metaChange && (
-                <pre className="meta-json is-removed">{JSON.stringify(metaChange.from, null, 2)}</pre>
-              )}
-              {'to' in metaChange && <pre className="meta-json is-added">{JSON.stringify(metaChange.to, null, 2)}</pre>}
+              {'from' in metaChange && <MetaJsonBlock kind="removed" value={metaChange.from} />}
+              {'to' in metaChange && <MetaJsonBlock kind="added" value={metaChange.to} />}
             </div>
           ) : (
-            headMeta !== null && <pre className="meta-json">{JSON.stringify(headMeta, null, 2)}</pre>
+            headMeta !== null && <MetaJsonBlock value={headMeta} />
           )}
         </section>
       )}

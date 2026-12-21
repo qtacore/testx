@@ -1,0 +1,39 @@
+schema: testx/case@1
+id: f8b8e9c5-8640-4ddd-a494-69f4009c0674
+title: Testxify diff review displays every semantic change consistently with the diff API
+status: active
+priority: P1
+tags:
+  - diff
+  - review
+  - testxify
+preconditions:
+  - The product is built from the target revision (`pnpm build`) so `dist/cli.js`, `dist/testxify/server.js`, and `dist/testxify/web/` exist
+  - A browser environment with the `agent-browser` CLI and headless Chromium is available; the review view is opened at desktop width 1440 px with `?lang=en`
+  - The diff fixture repository is generated under `uat/.runs/<run-id>/workspaces/<case-id>/repo`; no tracked repository file is modified
+  - Helper scripts live under `uat/scripts/diff-review/` and write evidence only under the run directory; run this case when diff-related functionality changed (see `.agents/agents/test-agent.md`)
+steps:
+  - action: Create the isolated diff fixture repository under the run workspace and validate it with the built CLI
+    expect: The fixture repository has commits tagged `base`, `semantic`, and `format`, the unchanged baseline cases exist in every commit, and `testx validate` with the fixture path as its positional target reports all checks passed for its 44 cases
+    note: 'Build with `node uat/scripts/diff-review/build-fixture.mjs --out=<run>/workspaces/<case-id>/repo --cli=<product-root>/dist/cli.js`, then run `<product-root>/dist/cli.js validate <fixture>` (pass the fixture path as a positional target; `--root=<fixture>` resolves to the outer checkout) and `git -C <fixture> tag -l`. The fixture format-only files are intentionally non-canonical on `format`, so `fmt --check` is expected to fail there.'
+  - action: Query the diff API for the four preset ranges and compare the reported semantic change sets
+    expect: '`base..format` reports 3 added, 2 removed, 36 modified, and 3 format-only cases; `base..semantic` reports 3 added, 2 removed, 36 modified, and 0 format-only; `semantic..format` reports only 3 format-only cases; `format..format` is empty with the same base and head; neither unchanged baseline case appears in any range'
+    note: 'Use `capture.mjs` (which records all preset API payloads in `data.json` and validates them in `consistency.md`), or query `/api/diff?range=<spec>` against `serve.mjs`. Save the range payloads or consistency output as evidence.'
+  - action: Capture and inspect the review view for `base..format` and the other preset ranges, comparing page counts, tree entries, and the empty state with the diff API
+    expect: 'The summary cards show Added 3, Modified 36, Removed 2, and Format-only 3; the 44 tree rows carry matching kind badges and the resolved range note matches the API revisions; `base..semantic` shows 41 cases and `semantic..format` shows 3 format-only cases with counts updated consistently; `format..format` shows the explicit `No changes found` empty state with zero counts; no page errors or unexpected console output occur'
+    note: 'Run `node uat/scripts/diff-review/capture.mjs --root=<fixture> --out=<run>/evidence/<case-id>/diff-review --project=<product-root>`. It writes annotated screenshots (`shots/00-overview.png`, `01-*` to `44-*` case shots, `91-*` to `93-*` range shots including the empty state) and `data.json`.'
+  - action: Verify every changed case card in `base..format` renders exactly the semantic changes reported by the diff API
+    expect: 'All 44 changed cases render with the correct kind, file label, kind badge, kind note, and moved-from note; every changed field, tag addition/removal, precondition list item or fallback row, added/removed/modified/reordered step and changed step field, meta old/new or plain block, and fallback field row shows the API old/new values, and no unchanged content is marked as changed; the consistency check reports zero failures in the ranges, page, cases, and case-layout sections'
+    note: 'Run `node uat/scripts/diff-review/check.mjs --data=<run>/evidence/<case-id>/diff-review/data.json`, which writes `consistency.json` and `consistency.md`. Inspect the failures (if any) against the corresponding screenshots before judging.'
+  - action: Verify the old/new presentation of changed values across the captured cases
+    expect: 'Every old value (old title, old inline value or status, removed tag, removed precondition, changed step field old value, old block, old meta JSON, and the content of a removed case) is struck through; every old/new block, meta JSON block, and added/removed precondition entry has exactly one marker using `−` for old/removed and `+` for new/added, and no marker is struck through; new values are not struck through; the consistency check reports zero failures in the styling section'
+    note: 'Inspect the styling section of `consistency.md` (old-value element and marker totals must be non-zero) and representative screenshots such as the removed rich case, a title/status/tag change, a step edit, a meta change, and the combined-change case.'
+  - action: Review the screenshots and layout measurements for content robustness and visual consistency between changed data and the rendered card
+    expect: 'Across all cases and ranges the detail pane at 1440 px has no horizontal page overflow, no changed content outside the viewport, and no clipped or overlapping labels or values; long titles, long URLs, multiline blocks, Chinese content, 13 tags, 10 preconditions, and 13 steps wrap inside the detail pane; red-box annotations cover the changed elements; no visual inconsistency between the semantic changes and the displayed card remains'
+    note: 'Build `report.html` with `node uat/scripts/diff-review/build-report.mjs --data=<run>/evidence/<case-id>/diff-review/data.json` for a filterable contact sheet. Record clarity issues that do not violate the expectations as supplementary observations in the report rather than failing a step.'
+meta:
+  uat:
+    surface: testxify
+    environment:
+      - browser
+      - temp-git-repo

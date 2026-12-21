@@ -6,6 +6,7 @@
       "cases": [],
       "dirs": [
         "examples",
+        "tmp",
         "uat"
       ]
     },
@@ -99,6 +100,160 @@
       ],
       "dirs": []
     },
+    "tmp": {
+      "path": "tmp",
+      "cases": [],
+      "dirs": [
+        "tmp/diff-cases"
+      ]
+    },
+    "tmp/diff-cases": {
+      "path": "tmp/diff-cases",
+      "cases": [],
+      "dirs": [
+        "tmp/diff-cases/repo"
+      ]
+    },
+    "tmp/diff-cases/repo": {
+      "path": "tmp/diff-cases/repo",
+      "title": "Diff review fixture",
+      "description": "Local fixture repository covering semantic diff equivalence classes for the testxify diff view",
+      "cases": [
+        "tmp/diff-cases/repo/root-health-check.testx.yaml"
+      ],
+      "dirs": [
+        "tmp/diff-cases/repo/account",
+        "tmp/diff-cases/repo/catalog",
+        "tmp/diff-cases/repo/checkout",
+        "tmp/diff-cases/repo/inventory",
+        "tmp/diff-cases/repo/legacy",
+        "tmp/diff-cases/repo/localization",
+        "tmp/diff-cases/repo/moved",
+        "tmp/diff-cases/repo/orders",
+        "tmp/diff-cases/repo/reports",
+        "tmp/diff-cases/repo/stress",
+        "tmp/diff-cases/repo/unchanged"
+      ]
+    },
+    "tmp/diff-cases/repo/account": {
+      "path": "tmp/diff-cases/repo/account",
+      "title": "Account",
+      "cases": [
+        "tmp/diff-cases/repo/account/email-verification.testx.yaml",
+        "tmp/diff-cases/repo/account/lifecycle-status.testx.yaml",
+        "tmp/diff-cases/repo/account/owner-unassigned.testx.yaml",
+        "tmp/diff-cases/repo/account/password-strength.testx.yaml",
+        "tmp/diff-cases/repo/account/priority-owner-update.testx.yaml",
+        "tmp/diff-cases/repo/account/profile-bio.testx.yaml",
+        "tmp/diff-cases/repo/account/profile-display-name.testx.yaml",
+        "tmp/diff-cases/repo/account/profile-legacy-field.testx.yaml",
+        "tmp/diff-cases/repo/account/profile-pronouns.testx.yaml",
+        "tmp/diff-cases/repo/account/session-expiry.testx.yaml",
+        "tmp/diff-cases/repo/account/stable-profile-menu.testx.yaml"
+      ],
+      "dirs": []
+    },
+    "tmp/diff-cases/repo/catalog": {
+      "path": "tmp/diff-cases/repo/catalog",
+      "title": "Catalog",
+      "cases": [
+        "tmp/diff-cases/repo/catalog/compare-products.testx.yaml",
+        "tmp/diff-cases/repo/catalog/filter-by-brand.testx.yaml",
+        "tmp/diff-cases/repo/catalog/search-autocomplete.testx.yaml"
+      ],
+      "dirs": []
+    },
+    "tmp/diff-cases/repo/checkout": {
+      "path": "tmp/diff-cases/repo/checkout",
+      "title": "Checkout",
+      "cases": [
+        "tmp/diff-cases/repo/checkout/cart-coupon.testx.yaml",
+        "tmp/diff-cases/repo/checkout/cart-empty-preconditions.testx.yaml",
+        "tmp/diff-cases/repo/checkout/cart-gift-wrap.testx.yaml",
+        "tmp/diff-cases/repo/checkout/cart-shared-state.testx.yaml",
+        "tmp/diff-cases/repo/checkout/cart-total.testx.yaml",
+        "tmp/diff-cases/repo/checkout/order-summary.testx.yaml"
+      ],
+      "dirs": []
+    },
+    "tmp/diff-cases/repo/inventory": {
+      "path": "tmp/diff-cases/repo/inventory",
+      "title": "Inventory",
+      "cases": [
+        "tmp/diff-cases/repo/inventory/restock-request-approval.testx.yaml",
+        "tmp/diff-cases/repo/inventory/stock-threshold-alert.testx.yaml"
+      ],
+      "dirs": []
+    },
+    "tmp/diff-cases/repo/legacy": {
+      "path": "tmp/diff-cases/repo/legacy",
+      "title": "Legacy",
+      "cases": [],
+      "dirs": []
+    },
+    "tmp/diff-cases/repo/localization": {
+      "path": "tmp/diff-cases/repo/localization",
+      "title": "Localization",
+      "cases": [
+        "tmp/diff-cases/repo/localization/order-cancel-confirm.testx.yaml"
+      ],
+      "dirs": []
+    },
+    "tmp/diff-cases/repo/moved": {
+      "path": "tmp/diff-cases/repo/moved",
+      "title": "Moved cases",
+      "cases": [
+        "tmp/diff-cases/repo/moved/contact-details.testx.yaml"
+      ],
+      "dirs": []
+    },
+    "tmp/diff-cases/repo/orders": {
+      "path": "tmp/diff-cases/repo/orders",
+      "title": "Orders",
+      "cases": [
+        "tmp/diff-cases/repo/orders/archive-order.testx.yaml",
+        "tmp/diff-cases/repo/orders/cancel-order.testx.yaml",
+        "tmp/diff-cases/repo/orders/combined-step-edits.testx.yaml",
+        "tmp/diff-cases/repo/orders/create-order.testx.yaml",
+        "tmp/diff-cases/repo/orders/refund-order.testx.yaml",
+        "tmp/diff-cases/repo/orders/reorder-steps.testx.yaml",
+        "tmp/diff-cases/repo/orders/ship-order.testx.yaml",
+        "tmp/diff-cases/repo/orders/shipping-address.testx.yaml",
+        "tmp/diff-cases/repo/orders/split-shipment.testx.yaml",
+        "tmp/diff-cases/repo/orders/track-order.testx.yaml"
+      ],
+      "dirs": []
+    },
+    "tmp/diff-cases/repo/reports": {
+      "path": "tmp/diff-cases/repo/reports",
+      "title": "Reports",
+      "cases": [
+        "tmp/diff-cases/repo/reports/export-report.testx.yaml",
+        "tmp/diff-cases/repo/reports/inventory-report.testx.yaml",
+        "tmp/diff-cases/repo/reports/sales-dashboard.testx.yaml"
+      ],
+      "dirs": []
+    },
+    "tmp/diff-cases/repo/stress": {
+      "path": "tmp/diff-cases/repo/stress",
+      "title": "Stress cases",
+      "cases": [
+        "tmp/diff-cases/repo/stress/long-content.testx.yaml",
+        "tmp/diff-cases/repo/stress/many-steps.testx.yaml",
+        "tmp/diff-cases/repo/stress/many-tags-preconditions.testx.yaml",
+        "tmp/diff-cases/repo/stress/multiline-and-special-chars.testx.yaml",
+        "tmp/diff-cases/repo/stress/unicode-content.testx.yaml"
+      ],
+      "dirs": []
+    },
+    "tmp/diff-cases/repo/unchanged": {
+      "path": "tmp/diff-cases/repo/unchanged",
+      "title": "Unchanged",
+      "cases": [
+        "tmp/diff-cases/repo/unchanged/stable-checkout-flow.testx.yaml"
+      ],
+      "dirs": []
+    },
     "uat": {
       "path": "uat",
       "title": "User acceptance tests",
@@ -112,13 +267,21 @@
       "path": "uat/cases",
       "cases": [],
       "dirs": [
-        "uat/cases/embedded"
+        "uat/cases/embedded",
+        "uat/cases/testxify"
       ]
     },
     "uat/cases/embedded": {
       "path": "uat/cases/embedded",
       "cases": [
         "uat/cases/embedded/browse-only-embedded-viewer.testx.yaml"
+      ],
+      "dirs": []
+    },
+    "uat/cases/testxify": {
+      "path": "uat/cases/testxify",
+      "cases": [
+        "uat/cases/testxify/diff-review-view-consistency.testx.yaml"
       ],
       "dirs": []
     }
