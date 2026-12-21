@@ -10,6 +10,7 @@
 import { readFileSync } from 'node:fs';
 import { runDiff } from './commands/diff.ts';
 import { runFmt } from './commands/fmt.ts';
+import { runInit } from './commands/init.ts';
 import { runMergeDriver } from './commands/merge-driver.ts';
 import { runNew } from './commands/new-case.ts';
 import { runSchema } from './commands/schema.ts';
@@ -21,6 +22,10 @@ import { runValidate } from './commands/validate.ts';
 const USAGE = `testx - AI-agent-friendly test-case-as-code tool
 
 Usage:
+  testx init [path] [--title=<title>] [--no-git] [--no-hooks] [--format=json]
+      Initialize a TestX repository: .testx.yaml, .gitattributes, Git merge driver,
+      pre-commit index hook, and .testx/index.json
+
   testx validate [path...] [--format=json] [--root=<dir>]
       Validate case files (profile / schema / semantics / repository)
 
@@ -89,6 +94,8 @@ async function main(): Promise<number> {
 
   const rest = argv.slice(1);
   switch (command) {
+    case 'init':
+      return runInit(rest);
     case 'validate':
       return runValidate(rest);
     case 'fmt':

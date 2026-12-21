@@ -46,6 +46,7 @@ describe('testx CLI e2e', () => {
 
     const help = run(dir, ['--help']);
     assert.equal(help.status, 0);
+    assert.match(help.stdout, /testx init/);
     assert.match(help.stdout, /testx validate/);
     assert.match(help.stdout, /testx diff/);
     assert.match(help.stdout, /testx merge-driver/);
@@ -102,5 +103,40 @@ title: E2E repository
     assert.equal(payload.case.title, 'Checkout with saved card');
     assert.equal(payload.case.priority, 'P1');
     assert.deepEqual(payload.case.tags, ['checkout']);
+  });
+
+  it('initializes a fresh Git repository and then creates a valid case', () => {
+    const dir = workspace(dirs);
+    const init = spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(init.status, 0, init.stderr);
+    const hooks = spawnSync('git', ['config', '--local', 'core.hooksPath', '.git/hooks'], {
+      cwd: dir,
+      encoding: 'utf8',
+    });
+    assert.equal(hooks.status, 0, hooks.stderr);
+
+    const initialized = run(dir, ['init', '--title=E2E repository', '--format=json']);
+    assert.equal(initialized.status, 0, initialized.stderr);
+    const payload = JSON.parse(initialized.stdout) as {
+      ok: boolean;
+      config: { action: string };
+      git: { skipped: boolean; attributes: string; mergeDriver: string; hook: string };
+      index: { changed: boolean };
+    };
+    assert.equal(payload.ok, true);
+    assert.equal(payload.config.action, 'created');
+    assert.equal(payload.git.skipped, false);
+    assert.equal(payload.git.attributes, 'created');
+    assert.equal(payload.git.mergeDriver, 'updated');
+    assert.equal(payload.git.hook, 'created');
+    assert.equal(payload.index.changed, true);
+    assert.ok(existsSync(join(dir, '.testx', 'index.json')));
+    assert.ok(existsSync(join(dir, '.git', 'hooks', 'pre-commit')));
+    assert.match(readFileSync(join(dir, '.testx.yaml'), 'utf8'), /title: E2E repository/);
+
+    const created = run(dir, ['new', 'case', '--title=Smoke case']);
+    assert.equal(created.status, 0, created.stderr);
+    const validated = run(dir, ['validate']);
+    assert.equal(validated.status, 0, `${validated.stdout}\n${validated.stderr}`);
   });
 });

@@ -38,6 +38,19 @@ function workspace(files: Record<string, string>): string {
   return dir;
 }
 
+function git(cwd: string, args: string[]): Run {
+  const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  return { status: result.status ?? -1, stdout: result.stdout, stderr: result.stderr };
+}
+
+function initGitRepo(dir: string): void {
+  const init = git(dir, ['init', '-q', '-b', 'main']);
+  assert.equal(init.status, 0, init.stderr);
+  // Keep the fixture isolated from a global core.hooksPath.
+  const hooks = git(dir, ['config', '--local', 'core.hooksPath', '.git/hooks']);
+  assert.equal(hooks.status, 0, hooks.stderr);
+}
+
 describe('testx CLI', () => {
   it('validate exits 0 when case files are valid', () => {
     const dir = workspace({ 'cases/a.testx.yaml': VALID });
@@ -152,6 +165,168 @@ steps:
     const config = run(dir, ['schema', 'config']);
     assert.equal(config.status, 2);
     assert.match(config.stderr, /unknown schema/);
+  });
+
+  it('init creates a minimal config and index outside Git and stays idempotent', () => {
+    const dir = workspace({});
+    const result = run(dir, ['init', '--title=Demo cases', '--format=json']);
+    assert.equal(result.status, 0, result.stderr);
+    const payload = JSON.parse(result.stdout) as {
+      ok: boolean;
+      config: { action: string };
+      git: { skipped: boolean; reason: string; attributes: string; mergeDriver: string; hook: string };
+      index: { path: string; changed: boolean };
+      warnings: string[];
+    };
+    assert.equal(payload.ok, true);
+    assert.equal(payload.config.action, 'created');
+    assert.equal(payload.git.skipped, true);
+    assert.equal(payload.git.reason, 'not a git repository');
+    assert.equal(payload.git.attributes, 'skipped');
+    assert.equal(payload.git.mergeDriver, 'skipped');
+    assert.equal(payload.git.hook, 'skipped');
+    assert.equal(payload.index.changed, true);
+    assert.ok(Array.isArray(payload.warnings));
+    assert.equal(readFileSync(join(dir, '.testx.yaml'), 'utf8'), 'schema: testx/dir@1\ntitle: Demo cases\n');
+    assert.match(readFileSync(join(dir, '.testx', 'index.json'), 'utf8'), /"schema": "testx\/index@1"/);
+    assert.equal(existsSync(join(dir, '.gitattributes')), false);
+
+    const again = run(dir, ['init', '--format=json']);
+    assert.equal(again.status, 0, again.stderr);
+    const againPayload = JSON.parse(again.stdout) as {
+      config: { action: string };
+      index: { changed: boolean };
+    };
+    assert.equal(againPayload.config.action, 'unchanged');
+    assert.equal(againPayload.index.changed, false);
+    assert.equal(readFileSync(join(dir, '.testx.yaml'), 'utf8'), 'schema: testx/dir@1\ntitle: Demo cases\n');
+  });
+
+  it('init configures .gitattributes, the merge driver, and the index hook in a Git repository', () => {
+    const dir = workspace({ '.gitattributes': '*.md text\n' });
+    initGitRepo(dir);
+
+    const result = run(dir, ['init', '--format=json']);
+    assert.equal(result.status, 0, result.stderr);
+    const payload = JSON.parse(result.stdout) as {
+      config: { action: string };
+      git: {
+        skipped: boolean;
+        attributes: string;
+        mergeDriver: string;
+        hook: string;
+        insertedBeforeExec: boolean;
+      };
+      index: { changed: boolean };
+    };
+    assert.equal(payload.config.action, 'created');
+    assert.equal(payload.git.skipped, false);
+    assert.equal(payload.git.attributes, 'updated');
+    assert.equal(payload.git.mergeDriver, 'updated');
+    assert.equal(payload.git.hook, 'created');
+    assert.equal(payload.git.insertedBeforeExec, false);
+    assert.equal(payload.index.changed, true);
+
+    const attributes = readFileSync(join(dir, '.gitattributes'), 'utf8');
+    assert.ok(attributes.startsWith('*.md text\n'));
+    assert.match(attributes, /^\*\.testx\.yaml merge=testx$/m);
+    assert.match(attributes, /^\.testx\.yaml -merge$/m);
+    assert.equal(git(dir, ['config', '--local', '--get', 'merge.testx.name']).stdout.trim(), 'TestX field-level merge');
+    assert.equal(
+      git(dir, ['config', '--local', '--get', 'merge.testx.driver']).stdout.trim(),
+      'testx merge-driver %O %A %B',
+    );
+    const hook = readFileSync(join(dir, '.git', 'hooks', 'pre-commit'), 'utf8');
+    assert.ok(hook.includes('# >>> testxify index >>>'));
+
+    const again = run(dir, ['init', '--format=json']);
+    assert.equal(again.status, 0, again.stderr);
+    const againPayload = JSON.parse(again.stdout) as {
+      config: { action: string };
+      git: { attributes: string; mergeDriver: string; hook: string };
+      index: { changed: boolean };
+    };
+    assert.equal(againPayload.config.action, 'unchanged');
+    assert.equal(againPayload.git.attributes, 'unchanged');
+    assert.equal(againPayload.git.mergeDriver, 'unchanged');
+    assert.equal(againPayload.git.hook, 'unchanged');
+    assert.equal(againPayload.index.changed, false);
+  });
+
+  it('init appends to an existing hook, supports --no-hooks, and resolves the driver from testx.cli', () => {
+    const dir = workspace({});
+    initGitRepo(dir);
+    const hookPath = join(dir, '.git', 'hooks', 'pre-commit');
+    const existing = '#!/usr/bin/env sh\necho existing\n';
+    writeFileSync(hookPath, existing, 'utf8');
+
+    const noHooks = run(dir, ['init', '--no-hooks', '--format=json']);
+    assert.equal(noHooks.status, 0, noHooks.stderr);
+    const noHooksPayload = JSON.parse(noHooks.stdout) as {
+      git: { hook: string; attributes: string; mergeDriver: string };
+    };
+    assert.equal(noHooksPayload.git.hook, 'skipped');
+    assert.equal(noHooksPayload.git.attributes, 'created');
+    assert.equal(noHooksPayload.git.mergeDriver, 'updated');
+    assert.equal(readFileSync(hookPath, 'utf8'), existing);
+
+    const configured = git(dir, ['config', '--local', 'testx.cli', 'node src/cli.ts']);
+    assert.equal(configured.status, 0, configured.stderr);
+    const appended = run(dir, ['init', '--format=json']);
+    assert.equal(appended.status, 0, appended.stderr);
+    const appendedPayload = JSON.parse(appended.stdout) as { git: { hook: string; mergeDriver: string } };
+    assert.equal(appendedPayload.git.hook, 'appended');
+    assert.equal(appendedPayload.git.mergeDriver, 'updated');
+    assert.equal(
+      git(dir, ['config', '--local', '--get', 'merge.testx.driver']).stdout.trim(),
+      'node src/cli.ts merge-driver %O %A %B',
+    );
+    const mergedHook = readFileSync(hookPath, 'utf8');
+    assert.ok(mergedHook.startsWith(existing));
+    assert.ok(mergedHook.includes('# >>> testxify index >>>'));
+  });
+
+  it('init --no-git skips Git files and configuration even inside a repository', () => {
+    const dir = workspace({});
+    initGitRepo(dir);
+    const result = run(dir, ['init', '--no-git', '--format=json']);
+    assert.equal(result.status, 0, result.stderr);
+    const payload = JSON.parse(result.stdout) as {
+      git: { skipped: boolean; reason: string; attributes: string; mergeDriver: string; hook: string };
+    };
+    assert.equal(payload.git.skipped, true);
+    assert.equal(payload.git.reason, '--no-git');
+    assert.equal(payload.git.attributes, 'skipped');
+    assert.equal(payload.git.mergeDriver, 'skipped');
+    assert.equal(payload.git.hook, 'skipped');
+    assert.equal(existsSync(join(dir, '.gitattributes')), false);
+    assert.notEqual(git(dir, ['config', '--local', '--get', 'merge.testx.driver']).status, 0);
+    assert.equal(existsSync(join(dir, '.git', 'hooks', 'pre-commit')), false);
+    assert.ok(existsSync(join(dir, '.testx', 'index.json')));
+  });
+
+  it('init refuses a directory inside an existing TestX repository', () => {
+    const dir = workspace({ '.testx.yaml': 'schema: testx/dir@1\n', 'nested/.keep': '' });
+    const result = run(join(dir, 'nested'), ['init']);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /already inside a TestX repository/);
+    assert.equal(existsSync(join(dir, 'nested', '.testx.yaml')), false);
+  });
+
+  it('init refuses a shared hooks path before writing files and suggests --no-hooks', () => {
+    const dir = workspace({});
+    initGitRepo(dir);
+    const shared = join(dir, '..', 'external-hooks');
+    const configured = git(dir, ['config', '--local', 'core.hooksPath', shared]);
+    assert.equal(configured.status, 0, configured.stderr);
+
+    const result = run(dir, ['init']);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /core\.hooksPath points outside this repository/);
+    assert.match(result.stderr, /--no-hooks/);
+    assert.equal(existsSync(join(dir, '.testx.yaml')), false);
+    assert.equal(existsSync(join(dir, '.testx')), false);
+    assert.equal(existsSync(join(dir, '.gitattributes')), false);
   });
 
   it('unknown command exits 2', () => {

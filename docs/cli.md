@@ -7,11 +7,12 @@ npx @qtacore/testx <command>               # run the published package without i
 npm install -g @qtacore/testx              # install globally (the binary is named testx)
 ```
 
-From a clone, run `node src/cli.ts <command>` (or `pnpm dev`), or `node dist/cli.js <command>` after `pnpm build`.
+From a clone, run `node src/cli.ts <command>` (or `pnpm testx <command>`), or `node dist/cli.js <command>` after `pnpm build`.
 
 ## Commands
 
 ```bash
+testx init [path] [--title=<title>] [--no-git] [--no-hooks] [--format=json]
 testx validate [path...] [--format=json]   # profile / schema / semantic / repository checks
 testx fmt [path...] [--check]              # canonical formatting; --check only reports
 testx show <case id> [--brief] [--format=json]
@@ -25,6 +26,16 @@ testx testxify hook install|uninstall [path]      # pre-commit hook that keeps .
 ```
 
 Exit codes: `0` success; `1` validation failed, `--check` found differences, or a merge driver reported conflicts; `2` usage or runtime error.
+
+## What `init` does
+
+`testx init [path]` prepares a repository for TestX and is safe to run again:
+
+1. Creates the root `.testx.yaml` (`schema: testx/dir@1`, optional `--title=<title>`) when missing; an existing file is kept unchanged. If the target directory or an ancestor already has a `.testx.yaml`, `init` refuses rather than creating a nested repository root.
+2. Inside a Git repository, ensures `.gitattributes` registers `*.testx.yaml merge=testx` and `.testx.yaml -merge`, sets the repository-local `merge.testx.name` and `merge.testx.driver` config, and installs the same pre-commit index hook as `testx testxify hook install`.
+3. Writes `.testx/index.json` for the static viewer.
+
+The merge driver command resolves the CLI from `git config testx.cli` first, then an executable `node_modules/.bin/testx`, then `testx` on `PATH` (a warning is reported when the last fallback is not found on `PATH`). `--no-git` skips `.gitattributes`, Git config, and the hook; `--no-hooks` skips only the hook. Outside a Git repository, Git setup is skipped automatically. The JSON output reports the action taken for each item (`created`, `updated`, `unchanged`, or `skipped`); a refused shared `core.hooksPath` exits with code `2` before writing files.
 
 ## What `fmt` does
 

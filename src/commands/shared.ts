@@ -2,6 +2,7 @@
  * Shared helpers for CLI commands.
  */
 
+import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { countBySeverity, renderText, sortDiagnostics, type Diagnostic } from '../core/diagnostics.ts';
 
@@ -18,6 +19,19 @@ export function fail(message: string): never {
 
 export function resolveRootOption(value: string | undefined): string {
   return value === undefined ? process.cwd() : resolve(value);
+}
+
+/** Resolve an existing directory path option, failing with exit code 2 when invalid. */
+export function resolveDirectoryOption(value: string | undefined): string {
+  const dir = resolve(value ?? process.cwd());
+  let stat;
+  try {
+    stat = statSync(dir);
+  } catch {
+    fail(`path does not exist: ${dir}`);
+  }
+  if (!stat.isDirectory()) fail(`not a directory: ${dir}`);
+  return dir;
 }
 
 export function emitJson(payload: unknown): void {

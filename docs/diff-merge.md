@@ -16,7 +16,7 @@ Two reserved pseudo revisions compare uncommitted work: `INDEX` reads the stagin
 - Formatting-only differences never conflict, and clean output is canonically formatted.
 - On conflict, non-conflicting changes are merged, conflicting fields keep ours, conflicts are reported with case id, path, step index, and field (JSON with `--format=json`), and the driver exits 1 so Git marks the file conflicted.
 
-Clean merges pass `validate` and `fmt --check`. Enable the driver once per clone (the repository already ships `.gitattributes` with `*.testx.yaml merge=testx`):
+Clean merges pass `validate` and `fmt --check`. `testx init` configures the attributes and the local driver command. For an existing repository, register the driver once per clone (the repository already ships `.gitattributes` with `*.testx.yaml merge=testx` and `.testx.yaml -merge`):
 
 ```bash
 git config merge.testx.name "TestX field-level merge"

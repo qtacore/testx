@@ -29,7 +29,7 @@
     "build:web": "vite build",
     "build:web:cdn": "vite build --mode cdn",
     "typecheck": "tsc -p tsconfig.test.json && tsc -p tsconfig.web.json",
-    "dev": "node src/cli.ts",
+    "testx": "node src/cli.ts",
     "testxify": "pnpm build:web && node src/cli.ts testxify",
     "test": "pnpm build:web && node --test \"src/**/*.test.ts\"",
     "test:e2e": "pnpm build && node --test \"e2e/**/*.test.ts\"",

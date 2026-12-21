@@ -1,12 +1,10 @@
-import { spawnSync } from 'node:child_process';
-import { statSync } from 'node:fs';
-import { isAbsolute, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { startTestxifyServer } from '../testxify/server.ts';
 import { checkRepoIndex, indexStats, writeRepoIndex } from '../testxify/index.ts';
 import { installHook, uninstallHook } from '../testxify/hook.ts';
+import { resolveGitHooksDir } from '../repo/git-setup.ts';
 import { findRoot } from '../repo/repo.ts';
-import { EXIT_FAILED, EXIT_OK, emitJson, fail } from './shared.ts';
+import { EXIT_FAILED, EXIT_OK, emitJson, fail, resolveDirectoryOption } from './shared.ts';
 
 const USAGE = `testxify - read-only TestX visualization and semantic diff review
 
@@ -24,18 +22,6 @@ Options:
   --check        For 'index': report whether .testx/index.json is up to date, exits 1 when stale
   --format=json  Emit JSON output
 `;
-
-function resolveDirectoryOption(value: string | undefined): string {
-  const dir = resolve(value ?? process.cwd());
-  let stat;
-  try {
-    stat = statSync(dir);
-  } catch {
-    fail(`path does not exist: ${dir}`);
-  }
-  if (!stat.isDirectory()) fail(`not a directory: ${dir}`);
-  return dir;
-}
 
 function parsePort(value: string | undefined): number {
   if (value === undefined) return 4173;
@@ -132,37 +118,12 @@ function runIndex(argv: string[]): number {
   return EXIT_OK;
 }
 
-function git(args: string[], cwd: string): string {
-  const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
-  if (result.status !== 0) {
-    const detail = (result.stderr || result.stdout || 'git command failed').trim();
-    fail(`not a git repository: ${cwd} (${detail})`);
-  }
-  return result.stdout.trim();
-}
-
-function isInside(baseDir: string, target: string): boolean {
-  const rel = relative(baseDir, target);
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
-}
-
-/**
- * Directory git actually loads hooks from. `core.hooksPath` may redirect it
- * (globally or per repository); installing into a shared directory outside the
- * repository would affect unrelated repositories, so that is refused.
- */
 function gitHooksDir(cwd: string): string {
-  const top = git(['rev-parse', '--show-toplevel'], cwd);
-  const gitDir = git(['rev-parse', '--absolute-git-dir'], cwd);
-  const hooks = resolve(cwd, git(['rev-parse', '--git-path', 'hooks'], cwd));
-  if (!isInside(top, hooks) && !isInside(gitDir, hooks)) {
-    fail(
-      `core.hooksPath points outside this repository: ${hooks}\n` +
-        'Refusing to install a hook that other repositories would also run. ' +
-        'Set a repository-local hooks path first, for example: git config core.hooksPath .githooks',
-    );
+  try {
+    return resolveGitHooksDir(cwd);
+  } catch (err) {
+    fail(err instanceof Error ? err.message : String(err));
   }
-  return hooks;
 }
 
 const HOOK_MESSAGES = {

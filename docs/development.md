@@ -21,6 +21,7 @@ pnpm format        # format Markdown / TypeScript / YAML with Prettier
 pnpm format:check  # check formatting without writing
 pnpm hooks:install # activate the repository pre-commit hook
 pnpm testxify      # serve the read-only viewer for the current repository
+pnpm testx <cmd>   # run the CLI from source, e.g. pnpm testx validate
 ```
 
 During development you can run the source directly (Node supports TS natively): `node src/cli.ts validate`.
@@ -36,7 +37,7 @@ src/                          # CLI and core library by layer; tests colocated a
   cli.ts                      # thin CLI entry point and command dispatch
   commands/                   # one module per CLI command plus shared output/exit helpers
   core/                       # DSL-neutral logic: diagnostics, YAML profile parser, schema, validation, canonical formatting, YAML position lookup, id helpers, constants
-  repo/                       # filesystem and Git access: root discovery, case/metadata loading, Git revision adapter
+  repo/                       # filesystem and Git access: root discovery, case/metadata loading, Git revision adapter, Git setup/hooks helpers
   diff/                       # semantic diff and three-way merge engine
   testxify/                   # read-only viewer and diff review server (server.ts, index builder and .testx/index.json writer index.ts, hook installer hook.ts)
     web/                      # React 19 + TypeScript testxify frontend (main.tsx, embed.tsx, App.tsx, i18n.ts, locales/, components/, source/, styles.css) built by Vite into dist/testxify/web/ (embeddable bundle: dist/testxify/cdn/)
