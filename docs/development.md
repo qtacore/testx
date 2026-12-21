@@ -58,7 +58,7 @@ scripts/pre-commit-check.ts   # staged-file formatting, lint, and related unit t
 tools/lint/                   # isolated ESLint toolchain (see Environment)
 ```
 
-Every `.testx.yaml` file is directory metadata and marks its directory as a case directory; it is never treated as a case file. The repository root is the directory of the outermost `.testx.yaml` found by searching upward; if none is found, the current directory is used. Scanning skips `node_modules`, `.git`, `dist`, hidden directories, and similar directories.
+Every `.testx.yaml` file is directory metadata and marks its directory as a case directory; it is never treated as a case file. The repository root is the directory of the outermost `.testx.yaml` found by searching upward; if none is found, the current directory is used. Scanning skips `node_modules`, `.git`, `dist`, `build`, `coverage`, `tmp`, hidden directories, and similar directories.
 
 ## Pre-commit check
 

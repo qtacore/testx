@@ -84,6 +84,23 @@ describe('testxify repository index', () => {
     assert.deepEqual(indexStats(index), { directories: 4, cases: 3 });
   });
 
+  it('skips scratch directories such as tmp when scanning', () => {
+    const dir = workspace(dirs, {
+      '.testx.yaml': ROOT_META,
+      'cases/a.testx.yaml': CASE,
+      'tmp/scratch/b.testx.yaml': CASE.replace(
+        '991ed8ae-07fd-47f7-aaa0-5159454bae0b',
+        '991ed8ae-07fd-47f7-aaa0-5159454bae0e',
+      ),
+      'tmp/nested/.testx.yaml': ROOT_META,
+    });
+
+    const { index } = buildRepoIndex(dir);
+    assert.deepEqual(index.dirs['']!.dirs, ['cases']);
+    assert.equal(index.dirs['tmp'], undefined);
+    assert.deepEqual(indexStats(index), { directories: 2, cases: 1 });
+  });
+
   it('builds an index for an explicit repository root', () => {
     const dir = workspace(dirs, {
       '.testx.yaml': ROOT_META,

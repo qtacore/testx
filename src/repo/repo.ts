@@ -16,7 +16,7 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { CASE_SUFFIX, META_FILE } from '../core/constants.ts';
 import { Code, type Diagnostic } from '../core/diagnostics.ts';
 
-const IGNORED_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '.testx', '.next']);
+const IGNORED_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', 'tmp', '.testx', '.next']);
 
 export interface Repo {
   root: string;
