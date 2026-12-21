@@ -36,7 +36,7 @@ From source during development, run `node src/cli.ts <command>`. The published p
 
 ## Roadmap
 
-1. `testxify`: visualization and review view (read-only done; optional write mode later)
+1. `testxify`: visualization and review view (read-only done; human–agent collaboration next)
 2. Test plans and reference integrity validation
 3. Agent skills and migration importers
 
