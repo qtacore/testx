@@ -259,7 +259,7 @@ describe('review store', () => {
     assert.ok(!cleanStatus.stdout.includes('reviews'));
   });
 
-  it('includes metadata bytes in snapshots and keeps drafts bound to their original snapshot', () => {
+  it('keeps active comments across content snapshot changes while freezing each snapshot', () => {
     const dir = workspace(dirs);
     const range = 'HEAD..WORKTREE';
     const anchor = { kind: 'round' as const, file: '' };
@@ -274,50 +274,86 @@ describe('review store', () => {
     assert.equal(current.baseSnapshot, snapshotIdAtRev(dir, 'HEAD'));
     assert.equal(current.headSnapshot, snapshotIdAtRev(dir, 'WORKTREE'));
 
+    // The active draft follows the review range, not the content snapshot.
     const currentState = getReviewState(dir, range);
     assert.equal(currentState.rangeKey, current.key);
-    assert.equal(currentState.drafts.length, 0);
-    assert.equal(currentState.historyDrafts.length, 1);
-    assert.equal(currentState.historyDrafts[0]!.id, stale.id);
-    assert.equal(currentState.historyDrafts[0]!.rangeKey, staleKey);
+    assert.equal(currentState.drafts.length, 1);
+    assert.equal(currentState.drafts[0]!.id, stale.id);
+    assert.equal(currentState.drafts[0]!.rangeKey, staleKey);
+    assert.equal(currentState.historyDrafts.length, 0);
 
     const staleState = getReviewState(dir, range, staleKey);
     assert.equal(staleState.rangeKey, staleKey);
     assert.equal(staleState.drafts.length, 1);
     assert.equal(staleState.drafts[0]!.id, stale.id);
-    const [staleBase, staleHead] = staleKey.split('..');
 
-    // Creating a new draft against a stale diff snapshot is rejected.
+    // Creating a new draft against a stale diff snapshot is still rejected.
     expectReviewError(
       () => createDraft(dir, { range, rangeKey: staleKey, anchor, body: 'Stale diff draft.' }),
       Code.ReviewRangeUnavailable,
     );
 
-    // Submitting by the new range string resolves to the new key, which has no drafts.
-    expectReviewError(() => submitRound(dir, { range }), Code.ReviewInvalidOperation);
-
-    // Submitting the old draft requires and accepts the original range key, using frozen changes.
+    // Submitting active drafts binds the round to the latest content snapshot even with an older rangeKey.
     const round = submitRound(dir, { range, rangeKey: staleKey });
-    assert.equal(round.rangeKey, staleKey);
-    assert.equal(round.baseSnapshot, staleBase);
-    assert.equal(round.headSnapshot, staleHead);
-    assert.equal(round.changes.length, 1);
-    assert.equal((round.changes[0]!.head as Record<string, unknown>)['title'], 'Login succeeds with email');
+    assert.equal(round.rangeKey, current.key);
+    assert.equal(round.baseSnapshot, current.baseSnapshot);
+    assert.equal(round.headSnapshot, current.headSnapshot);
+    assert.equal(round.changes.length, 2);
     assert.equal(round.comments[0]!.id, stale.id);
+    const submittedCase = round.changes.find((change) => change.file === 'cases/login.testx.yaml');
+    assert.equal((submittedCase?.head as Record<string, unknown>)['title'], 'Login succeeds with email');
 
     const afterSubmit = getReviewState(dir, range);
-    assert.equal(afterSubmit.rounds.length, 0);
-    assert.equal(afterSubmit.historyRounds.length, 1);
-    assert.equal(afterSubmit.historyRounds[0]!.id, round.id);
+    assert.equal(afterSubmit.drafts.length, 0);
+    assert.equal(afterSubmit.historyDrafts.length, 0);
+    assert.equal(afterSubmit.rounds.length, 1);
+    assert.equal(afterSubmit.rounds[0]!.id, round.id);
+    assert.equal(afterSubmit.rounds[0]!.rangeKey, current.key);
+    assert.equal(afterSubmit.historyRounds.length, 0);
 
-    // A new draft created on the current snapshot gets its own range directory.
+    // A new draft created on the current snapshot is active alongside the round.
     const fresh = createDraft(dir, { range, anchor, body: 'Fresh snapshot draft.' });
     assert.equal(fresh.rangeKey, current.key);
     assert.notEqual(fresh.rangeKey, staleKey);
-    const freshState = getReviewState(dir, range);
-    assert.equal(freshState.drafts.length, 1);
-    assert.equal(freshState.drafts[0]!.id, fresh.id);
-    assert.equal(freshState.historyRounds.length, 1);
+
+    // An agent edit changes the content snapshot again after submission.
+    write(dir, '.testx.yaml', `${ROOT_META.replace('Review test repository', 'Review test repository v3')}\n`);
+    const next = resolveReviewRange(dir, range);
+    assert.notEqual(next.key, current.key);
+    const afterEdit = getReviewState(dir, range);
+    assert.equal(afterEdit.rangeKey, next.key);
+    assert.equal(afterEdit.drafts.length, 1);
+    assert.equal(afterEdit.drafts[0]!.id, fresh.id);
+    assert.equal(afterEdit.historyDrafts.length, 0);
+    assert.equal(afterEdit.rounds.length, 1);
+    assert.equal(afterEdit.rounds[0]!.id, round.id);
+    assert.equal(afterEdit.historyRounds.length, 0);
+
+    // An agent reply keeps the older-snapshot round awaiting human confirmation in the current rounds.
+    const replied = addReply(dir, {
+      commentId: round.comments[0]!.id,
+      outcome: 'addressed',
+      summary: 'Updated the metadata.',
+    });
+    assert.equal(replied.comment.status, 'replied');
+    const afterReply = getReviewState(dir, range);
+    assert.equal(afterReply.rounds.length, 1);
+    assert.equal(afterReply.rounds[0]!.id, round.id);
+    assert.equal(afterReply.historyRounds.length, 0);
+
+    // Only after the human resolves every comment does the older-snapshot round move to history.
+    confirmComment(dir, { commentId: round.comments[0]!.id, action: 'resolve' });
+    const afterResolve = getReviewState(dir, range);
+    assert.equal(afterResolve.rounds.length, 0);
+    assert.equal(afterResolve.historyRounds.length, 1);
+    assert.equal(afterResolve.historyRounds[0]!.id, round.id);
+
+    // Reopening it brings it back to the current rounds for another fix cycle.
+    confirmComment(dir, { commentId: round.comments[0]!.id, action: 'reopen' });
+    const afterReopen = getReviewState(dir, range);
+    assert.equal(afterReopen.rounds.length, 1);
+    assert.equal(afterReopen.rounds[0]!.id, round.id);
+    assert.equal(afterReopen.historyRounds.length, 0);
     const storeDir = reviewStoreDir(dir);
     assert.equal(readdirSync(join(storeDir, 'ranges')).length, 2);
   });

@@ -445,7 +445,7 @@ Acceptance criteria:
   session-token/origin checks on loopback, Review view comment threads and round
   submission, `testx review next|list|show|reply|export` (`TX401`–`TX407`), JSONL
   feedback export, and the `testx-review` skill; unit and e2e coverage added. Docs
-  (`README.md`, `usage.md`, `docs/cli.md`, `docs/testxify.md`, `docs/development.md`)
+  (`README.md`, `docs/usage.md`, `docs/cli.md`, `docs/testxify.md`, `docs/development.md`)
   synced; follow-ups recorded above.
 - 2026-12-21: Review record schemas added — `schema/review-store@1.schema.json`,
   `schema/review-round@1.schema.json`, `schema/review-feedback@1.schema.json`, wired
@@ -482,3 +482,11 @@ Acceptance criteria:
   their directory, and comments can target a directory grouping (`kind: dir`) or a
   directory metadata field (`kind: dir` with `field`). `testx review` records,
   schemas, UI, and docs updated; case-level counts and summary cards stay unchanged.
+- 2026-12-22: Review comment lifecycle decoupled from content snapshots — snapshots
+  still freeze diff context and anchor status, but active comments no longer move to
+  history when content changes: drafts for the requested review range stay in
+  `drafts` across snapshots, unresolved older-snapshot rounds stay in `rounds`, and
+  submitting binds a round to the latest content snapshot while collecting active
+  drafts for that range from earlier snapshots. Only drafts from other review ranges
+  go to `historyDrafts`, and fully resolved older-snapshot rounds go to
+  `historyRounds`; reopening brings a round back to current rounds.

@@ -38,6 +38,7 @@
       "title": "Authentication",
       "description": "Login and credential validation cases",
       "cases": [
+        "examples/auth/account-locks-after-repeated-failed-login-attempts.testx.yaml",
         "examples/auth/login-locked-account.testx.yaml",
         "examples/auth/login-success.testx.yaml",
         "examples/auth/login-wrong-password.testx.yaml",

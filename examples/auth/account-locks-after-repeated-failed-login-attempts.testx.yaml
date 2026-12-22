@@ -1,0 +1,28 @@
+schema: testx/case@1
+id: ff1d6d7a-0345-4e6d-aaae-ee0df4b50431
+title: Account locks after repeated failed login attempts
+status: active
+priority: P1
+owner: eeelin
+tags:
+  - auth
+  - security
+preconditions:
+  - Account is registered and not locked
+  - The account lockout policy is enabled, locking after 5 failed logins within 10 minutes
+steps:
+  - action: Open /login
+    expect: Show username and password inputs
+  - action: Enter the registered username with a wrong password and submit 5 times
+    expect: Show "Invalid username or password" for the first 4 attempts and "Account locked" with the unlock instructions on the 5th attempt
+    note: The account locks once the 5-attempt threshold is reached
+  - action: Submit the correct password for the locked account
+    expect: Stay on /login and show "Account locked" with the unlock instructions
+    note: The response must not reveal whether the password was correct
+  - action: Wait 20 minutes and submit the correct password again
+    expect: Log in successfully and redirect to /home
+meta:
+  requirement: PROJ-1234
+  risk: high
+  platform:
+    - web

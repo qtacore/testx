@@ -25,7 +25,7 @@ From source during development, run `node src/cli.ts <command>`. The published p
 
 | Document                                   | Contents                                                                                                |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| [usage.md](usage.md)                       | End-user guide: install, write cases, validate/format, view/review, Git workflow, troubleshooting       |
+| [docs/usage.md](docs/usage.md)             | End-user guide: install, write cases, validate/format, view/review, Git workflow, troubleshooting       |
 | [docs/dsl.md](docs/dsl.md)                 | TestX DSL (`case@1`), `.testx.yaml` directory metadata/config, `meta` namespaces, YAML profile          |
 | [docs/cli.md](docs/cli.md)                 | CLI commands, exit codes, `fmt` behavior, error codes, and diagnostics                                  |
 | [docs/diff-merge.md](docs/diff-merge.md)   | Semantic diff between Git revisions and the three-way merge driver                                      |

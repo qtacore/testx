@@ -1,6 +1,6 @@
 # Using TestX
 
-This guide walks an end user through adopting TestX in a repository: installing the CLI, writing cases, validating and formatting them, browsing and reviewing them, and wiring TestX into Git and CI. TestX stores test cases as YAML files in version control, so every change is a normal reviewable commit. Reference documentation for each subsystem lives under [docs/](docs/).
+This guide walks an end user through adopting TestX in a repository: installing the CLI, writing cases, validating and formatting them, browsing and reviewing them, and wiring TestX into Git and CI. TestX stores test cases as YAML files in version control, so every change is a normal reviewable commit. Reference documentation for each subsystem lives alongside this guide in this directory.
 
 ## Requirements and installation
 
@@ -15,7 +15,7 @@ npm install -g @qtacore/testx
 testx validate
 ```
 
-To run from a clone of this repository instead, see [docs/development.md](docs/development.md).
+To run from a clone of this repository instead, see [development.md](development.md).
 
 ## 1. Set up a repository
 
@@ -129,7 +129,7 @@ meta:
       pattern: '^[A-Z]+-[0-9]+$'
 ```
 
-With the declaration above, `meta: { requirement: PROJ-1234 }` is valid, while `meta: { requirement: 123 }` fails with `TX302` and an undeclared `meta.other` fails with `TX301`. A closer `.testx.yaml` overrides ancestor declarations for its own subtree. Full DSL reference: [docs/dsl.md](docs/dsl.md).
+With the declaration above, `meta: { requirement: PROJ-1234 }` is valid, while `meta: { requirement: 123 }` fails with `TX302` and an undeclared `meta.other` fails with `TX301`. A closer `.testx.yaml` overrides ancestor declarations for its own subtree. Full DSL reference: [dsl.md](dsl.md).
 
 ## 3. Validate and format
 
@@ -174,7 +174,7 @@ The UI listens on `127.0.0.1:4173` by default and offers:
 - **Review**: semantic diffs for uncommitted, staged, unstaged, and last-commit changes or a custom Git range (`base..head` / `base...head`). Changed fields, tags, preconditions, and steps are highlighted inline; format-only changes are shown separately. Directory nodes can be selected to see their changed cases and `.testx.yaml` metadata changes (title, description, `meta` schema, and other metadata fields), which appear as directory metadata entries under the matching directory. The view and range are stored in the URL (`?view=review&range=HEAD..INDEX`) so links are shareable.
 - **Language**: English and Simplified Chinese (`zh-CN`), selectable from the header or `?lang=`.
 
-By default the viewer is read-only: edit cases in your editor and commit them through Git. With `--review` (loopback hosts only), the Review view also accepts comments on changed cases, fields, tags, steps, directories, directory metadata fields, or the whole round. See [Review comments with an agent](#review-comments-with-an-agent). From a clone, `pnpm testxify` rebuilds the frontend and serves it. Full details: [docs/testxify.md](docs/testxify.md).
+By default the viewer is read-only: edit cases in your editor and commit them through Git. With `--review` (loopback hosts only), the Review view also accepts comments on changed cases, fields, tags, steps, directories, directory metadata fields, or the whole round. See [Review comments with an agent](#review-comments-with-an-agent). From a clone, `pnpm testxify` rebuilds the frontend and serves it. Full details: [testxify.md](testxify.md).
 
 ### Review comments with an agent
 
@@ -192,10 +192,28 @@ testx review reply <comment-id> --outcome=addressed --summary="Restored the orig
 testx review export --output=review-feedback.jsonl
 ```
 
-3. Refresh happens automatically in the open Review view: replies, statuses, and file changes appear without a full reload. Confirm each comment as resolved or reopen it in the UI; the CLI cannot resolve comments. Comments carry an automatic anchor status (`valid`, `changed`, `relocated`, or `outdated`); `changed` is only a UI hint, and `outdated` comments stay actionable for resolve/reopen/export. Rounds from earlier content snapshots are shown in a separate outdated group.
+3. Refresh happens automatically in the open Review view: replies, statuses, and file changes appear without a full reload. Confirm each comment as resolved or reopen it in the UI; the CLI cannot resolve comments. Comments carry an automatic anchor status (`valid`, `changed`, `relocated`, or `outdated`); `changed` is only a UI hint, and `outdated` comments stay actionable for resolve/reopen/export. Snapshots freeze diff context, not comment lifetime: drafts for the same review range stay in current drafts, and rounds with unresolved comments stay in current rounds until every comment is resolved; fully resolved older-snapshot rounds move to a separate outdated group (drafts from other ranges are listed separately).
 4. Use `testx review list` to inspect rounds and `testx review export` to write schema-versioned JSONL feedback records (`testx/review-feedback@1`) for later analysis.
 
-The review store lives in the repository's Git directory (`<git-dir>/testx/reviews/`), so it is never committed and does not appear in `git status`. `state.json` is a pointer-only index; range directories are keyed by content snapshot ids (`ranges/<baseSnapshot>..<headSnapshot>/`), where each side is `snap-v1-<sha256>` over the raw bytes of all `*.testx.yaml` case files and `.testx.yaml` metadata at that revision. Because both sides are content-addressed, `HEAD..WORKTREE` keeps the same key after `git add` or after committing, while changing any case or metadata byte produces a new snapshot range. Drafts live in `range.json` (bound to their snapshot key), frozen changed-case snapshots live once at range level under `changes/`, and each round has `round.json` with comments, anchor statuses, replies, and change references. Its record formats are defined by `schema/review-store@1.schema.json`, `schema/review-range@1.schema.json`, `schema/review-round@1.schema.json`, `schema/review-change@1.schema.json`, and `schema/review-feedback@1.schema.json`; inspect them with `testx schema <name>`. A `testx-review` skill is included at `skills/testx-review/SKILL.md` for agents. Full command details: [docs/cli.md](docs/cli.md) and [docs/testxify.md](docs/testxify.md).
+The review store lives in the repository's Git directory (`<git-dir>/testx/reviews/`), so it is never committed and does not appear in `git status`. `state.json` is a pointer-only index; range directories are keyed by content snapshot ids (`ranges/<baseSnapshot>..<headSnapshot>/`), where each side is `snap-v1-<sha256>` over the raw bytes of all `*.testx.yaml` case files and `.testx.yaml` metadata at that revision. Because both sides are content-addressed, `HEAD..WORKTREE` keeps the same key after `git add` or after committing, while changing any case or metadata byte produces a new snapshot range. Drafts live in `range.json` with their creation snapshot key but stay active for their review range across snapshot changes; frozen changed-case snapshots live once at range level under `changes/`, and each round has `round.json` with comments, anchor statuses, replies, and change references. Its record formats are defined by `schema/review-store@1.schema.json`, `schema/review-range@1.schema.json`, `schema/review-round@1.schema.json`, `schema/review-change@1.schema.json`, and `schema/review-feedback@1.schema.json`; inspect them with `testx schema <name>`. A `testx-review` skill is included at `skills/testx-review/SKILL.md` for agents. Full command details: [cli.md](cli.md) and [testxify.md](testxify.md).
+
+### Work a review round with an agent
+
+You can run a complete review loop between yourself and an AI agent: you review a diff in the browser, and an agent with the bundled `testx-review` skill edits the cases and reports back.
+
+1. **Send the agent the prompt and the skill.** The repository ships `skills/testx-review/SKILL.md`; copy it into your agent's skills directory or reference the file path. The skill defines how to handle review rounds, so the prompt only needs the task and where to put the result, for example:
+
+   ```text
+   Follow skills/testx-review/SKILL.md. Design a test case for account lockout after repeated failed logins, save it under examples/auth/, then wait for and process the next TestX review round.
+   ```
+
+   Replace the topic and directory with your own. The agent writes the new case under `examples/` first, so it shows up in the Review diff for you to comment on.
+
+2. **Review the diff and submit the round yourself.** Start the server with `testx testxify --review` and open `?view=review&range=HEAD..WORKTREE`. Comment on the changed targets in the Review view, then open the Issues tab, check the drafts, add a short summary such as `Clarify the login error states`, and submit the round. Nothing reaches the agent until you submit; drafts stay editable in the local store.
+
+3. **The agent claims the round and does the work.** Following the skill, the agent claims the round, reads each comment and its anchor (`case`, `field`, `tag`, `step`, `dir`, or `round`), edits the matching files, runs `testx validate` and `testx fmt`, and replies to every comment with `addressed`, `needs-info`, or `declined`. It never edits the review store directly and cannot resolve comments.
+
+4. **Confirm the result in the UI.** The open Review or Issues view updates automatically: replies, statuses, and refreshed diffs appear without a reload. Check the agent's replies and changes, then mark each comment `resolved`, or `reopen` it with follow-up feedback; a reopened round becomes claimable again by `testx review next`. If another agent or operator holds the store lock, the agent sees `TX406` and should wait and retry instead of forcing it. Use `testx review list` to inspect rounds and `testx review export --output=review-feedback.jsonl` to archive the feedback.
 
 ### Publish a static viewer
 
@@ -264,7 +282,7 @@ git config merge.testx.name "TestX field-level merge"
 git config merge.testx.driver "testx merge-driver %O %A %B"
 ```
 
-Clean merges are formatted canonically and pass validation. Both sides changing the same field differently, conflicting insertions, or deletion versus edit at the same step position are reported as conflicts with case id, path, step index, and field; the file is marked conflicted so you can resolve it manually. See [docs/diff-merge.md](docs/diff-merge.md).
+Clean merges are formatted canonically and pass validation. Both sides changing the same field differently, conflicting insertions, or deletion versus edit at the same step position are reported as conflicts with case id, path, step index, and field; the file is marked conflicted so you can resolve it manually. See [diff-merge.md](diff-merge.md).
 
 ### Suggested CI checks
 
@@ -276,7 +294,7 @@ testx testxify index --check
 
 ### Using TestX from AI agents
 
-Every command supports `--format=json` for stable structured output, and diagnostics carry stable `TX###` error codes plus a fix hint. Agents can call `testx schema case` / `testx schema dir` to read the source-of-truth constraints, `testx new case` to mint ids, `testx validate --format=json` to self-check edits, and `testx review next` / `testx review reply` to process human review rounds. Error codes are never renamed or reused. See [docs/cli.md](docs/cli.md) for the full command and error-code reference.
+Every command supports `--format=json` for stable structured output, and diagnostics carry stable `TX###` error codes plus a fix hint. Agents can call `testx schema case` / `testx schema dir` to read the source-of-truth constraints, `testx new case` to mint ids, `testx validate --format=json` to self-check edits, and `testx review next` / `testx review reply` to process human review rounds. For review work, point the agent at `skills/testx-review/SKILL.md`; see [Work a review round with an agent](#work-a-review-round-with-an-agent) for the full loop. Error codes are never renamed or reused. See [cli.md](cli.md) for the full command and error-code reference.
 
 ## 7. Common errors
 
@@ -303,9 +321,9 @@ Every command supports `--format=json` for stable structured output, and diagnos
 
 ## Where to go next
 
-- Sample cases covering auth, API, checkout, search, Chinese titles, and minimal cases: [examples/](examples/).
-- DSL and `.testx.yaml` reference: [docs/dsl.md](docs/dsl.md)
-- Commands, exit codes, and all `TX###` codes: [docs/cli.md](docs/cli.md)
-- Semantic diff and merge details: [docs/diff-merge.md](docs/diff-merge.md)
-- Viewer, localization, and static embedding: [docs/testxify.md](docs/testxify.md)
-- Contributing, toolchain, CI, and release process: [docs/development.md](docs/development.md)
+- Sample cases covering auth, API, checkout, search, Chinese titles, and minimal cases: [examples/](../examples/)
+- DSL and `.testx.yaml` reference: [dsl.md](dsl.md)
+- Commands, exit codes, and all `TX###` codes: [cli.md](cli.md)
+- Semantic diff and merge details: [diff-merge.md](diff-merge.md)
+- Viewer, localization, and static embedding: [testxify.md](testxify.md)
+- Contributing, toolchain, CI, and release process: [development.md](development.md)

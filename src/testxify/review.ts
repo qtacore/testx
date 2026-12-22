@@ -228,10 +228,11 @@ interface StoredReviewRound {
 export interface ReviewViewState {
   rangeKey?: string;
   drafts: ReviewDraft[];
+  /** Current-snapshot rounds plus older-snapshot rounds that still need human confirmation */
   rounds: ReviewRound[];
-  /** Drafts that belong to other (older) content snapshots */
+  /** Drafts that belong to other review ranges */
   historyDrafts: ReviewDraft[];
-  /** Rounds submitted against other (older) content snapshots */
+  /** Fully resolved rounds submitted against other (older) content snapshots */
   historyRounds: ReviewRound[];
 }
 
@@ -1265,11 +1266,17 @@ function resolveRangeKeyFilter(value: string): string {
   return value;
 }
 
+function roundNeedsConfirmation(round: ReviewRound): boolean {
+  return round.comments.some((comment) => comment.status !== 'resolved');
+}
+
 /**
  * Return drafts and rounds, optionally filtered to one content snapshot range.
- * When filtered, drafts and rounds belonging to other ranges are returned in
- * `historyDrafts` / `historyRounds` so the UI can show outdated snapshots
- * separately without mixing them into the current diff.
+ * Active comments are independent of the content snapshot: drafts for the same
+ * requested range stay in `drafts` even when the content snapshot has changed,
+ * and older-snapshot rounds stay in `rounds` while any comment still needs human
+ * confirmation. Drafts from other review ranges go to `historyDrafts`; only
+ * fully resolved older-snapshot rounds go to `historyRounds`.
  */
 export function getReviewState(root: string, range?: string, rangeKey?: string): ReviewViewState {
   const dir = reviewStoreDir(root);
@@ -1282,16 +1289,23 @@ export function getReviewState(root: string, range?: string, rangeKey?: string):
   } else if (trimmedRange !== '') {
     filterKey = resolveValidRange(root, trimmedRange).key;
   }
+  const requestedRange =
+    trimmedRange !== '' ? trimmedRange : state.ranges.find((item) => item.key === filterKey)?.range;
   const result: ReviewViewState = { drafts: [], rounds: [], historyDrafts: [], historyRounds: [] };
   if (filterKey !== undefined) result.rangeKey = filterKey;
   for (const pointer of state.ranges) {
     const file = loadRangeFile(dir, pointer);
-    if (filterKey === undefined || pointer.key === filterKey) result.drafts.push(...file.drafts);
+    const active =
+      filterKey === undefined ||
+      pointer.key === filterKey ||
+      (requestedRange !== undefined && pointer.range === requestedRange);
+    if (active) result.drafts.push(...file.drafts);
     else result.historyDrafts.push(...file.drafts);
   }
   for (const pointer of state.rounds) {
     const round = loadRound(dir, pointer);
-    if (filterKey === undefined || pointer.rangeKey === filterKey) result.rounds.push(round);
+    const sameSnapshot = filterKey === undefined || pointer.rangeKey === filterKey;
+    if (sameSnapshot || roundNeedsConfirmation(round)) result.rounds.push(round);
     else result.historyRounds.push(round);
   }
   return result;
@@ -1417,6 +1431,7 @@ export function submitRound(root: string, input: SubmitRoundInput): ReviewRound 
   const dir = reviewStoreDir(root);
   const summary = input.summary === undefined ? '' : validateOptionalSummary(input.summary);
   const rawKey = input.rangeKey;
+  const hasRange = typeof input.range === 'string' && input.range.trim() !== '';
   let explicitKey: string | undefined;
   if (rawKey !== undefined && rawKey !== null && rawKey !== '') {
     if (typeof rawKey !== 'string') {
@@ -1424,24 +1439,46 @@ export function submitRound(root: string, input: SubmitRoundInput): ReviewRound 
     }
     explicitKey = resolveRangeKeyFilter(rawKey.trim());
   }
-  const identity = explicitKey === undefined ? resolveValidRange(root, input.range) : undefined;
+  const identity = explicitKey === undefined || hasRange ? resolveValidRange(root, input.range) : undefined;
+  const currentChanges = identity === undefined ? undefined : snapshotChanges(root, identity);
   return withStoreLock(dir, () => {
     const state = loadStateFromDir(dir);
-    const key = explicitKey ?? identity!.key;
-    const pointer = state.ranges.find((item) => item.key === key);
-    if (pointer === undefined) {
-      const label = typeof input.range === 'string' && input.range.trim() !== '' ? input.range.trim() : key;
+    let targetPointer: ReviewRangePointer | undefined;
+    let targetRange: string;
+    if (identity !== undefined) {
+      targetPointer = state.ranges.find((item) => item.key === identity.key);
+      targetRange = identity.range;
+    } else {
+      targetPointer = state.ranges.find((item) => item.key === explicitKey);
+      if (targetPointer === undefined) {
+        throw new ReviewError(Code.ReviewInvalidOperation, `no draft comments to submit for range ${explicitKey}`);
+      }
+      targetRange = targetPointer.range;
+    }
+    const targetKey = identity?.key ?? explicitKey!;
+    const matching: { pointer: ReviewRangePointer; file: ReviewRangeFile }[] = [];
+    for (const pointer of state.ranges) {
+      if (pointer.key === targetKey || pointer.range === targetRange) {
+        matching.push({ pointer, file: loadRangeFile(dir, pointer) });
+      }
+    }
+    const drafts = matching.flatMap((entry) => entry.file.drafts);
+    if (drafts.length === 0) {
+      const label = hasRange ? String(input.range).trim() : targetRange;
       throw new ReviewError(Code.ReviewInvalidOperation, `no draft comments to submit for range ${label}`);
     }
-    const rangeFile = loadRangeFile(dir, pointer);
-    if (rangeFile.drafts.length === 0) {
-      throw new ReviewError(Code.ReviewInvalidOperation, `no draft comments to submit for range ${pointer.range}`);
-    }
-    const frozen = loadRangeChanges(dir, pointer);
     const now = new Date().toISOString();
+    const target =
+      targetPointer === undefined
+        ? ensureRange(dir, state, identity!, now, currentChanges!)
+        : (matching.find((entry) => entry.pointer.key === targetPointer.key) ?? {
+            pointer: targetPointer,
+            file: loadRangeFile(dir, targetPointer),
+          });
+    const frozen = loadRangeChanges(dir, target.pointer);
     const taken = new Set(state.rounds.map((item) => item.id));
     const roundId = newId('r', taken);
-    const comments: ReviewComment[] = rangeFile.drafts.map((draft) => ({
+    const comments: ReviewComment[] = drafts.map((draft) => ({
       id: draft.id,
       range: draft.range,
       author: draft.author,
@@ -1454,9 +1491,12 @@ export function submitRound(root: string, input: SubmitRoundInput): ReviewRound 
       status: 'submitted',
       replies: [],
     }));
-    const round = insertNewRound(dir, state, pointer, roundId, summary, now, comments, frozen.refs);
-    rangeFile.drafts = [];
-    writeRangeFile(dir, pointer, rangeFile);
+    const round = insertNewRound(dir, state, target.pointer, roundId, summary, now, comments, frozen.refs);
+    if (targetPointer === undefined) writeRangeFile(dir, target.pointer, target.file);
+    for (const entry of matching) {
+      entry.file.drafts = [];
+      writeRangeFile(dir, entry.pointer, entry.file);
+    }
     writeStateToDir(dir, state);
     return round;
   });
