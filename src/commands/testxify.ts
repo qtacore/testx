@@ -6,18 +6,19 @@ import { resolveGitHooksDir } from '../repo/git-setup.ts';
 import { findRoot } from '../repo/repo.ts';
 import { EXIT_FAILED, EXIT_OK, emitJson, fail, resolveDirectoryOption } from './shared.ts';
 
-const USAGE = `testxify - read-only TestX visualization and semantic diff review
+const USAGE = `testxify - TestX visualization, semantic diff review, and optional local review comments
 
 Usage:
-  testx testxify [path] [--host=<host>] [--port=<port>]
-  testx testxify serve [path] [--host=<host>] [--port=<port>] [--format=json]
+  testx testxify [path] [--host=<host>] [--port=<port>] [--review]
+  testx testxify serve [path] [--host=<host>] [--port=<port>] [--review] [--format=json]
   testx testxify index [path] [--check] [--root=<dir>] [--format=json]
   testx testxify hook install [path] [--root=<dir>] [--format=json]
   testx testxify hook uninstall [path] [--root=<dir>] [--format=json]
 
 Options:
-  --host=<host>  Host to bind (default: 127.0.0.1)
+  --host=<host>  Host to bind (default: 127.0.0.1; review mode requires a loopback host)
   --port=<port>  Port to listen on (default: 4173; 0 picks a free port)
+  --review       Enable local diff review comments and agent handoff (writes stay in the local Git store)
   --root=<dir>   Start directory instead of a positional path
   --check        For 'index': report whether .testx/index.json is up to date, exits 1 when stale
   --format=json  Emit JSON output
@@ -39,6 +40,7 @@ async function runServe(argv: string[]): Promise<number> {
       host: { type: 'string' },
       port: { type: 'string' },
       root: { type: 'string' },
+      review: { type: 'boolean' },
       format: { type: 'string' },
     },
   });
@@ -49,13 +51,19 @@ async function runServe(argv: string[]): Promise<number> {
   const host = values.host ?? '127.0.0.1';
   if (host.trim() === '') fail('--host must not be empty');
   const port = parsePort(values.port);
+  const review = values.review === true;
 
-  const running = await startTestxifyServer({ root, host, port });
+  let running: Awaited<ReturnType<typeof startTestxifyServer>>;
+  try {
+    running = await startTestxifyServer({ root, host, port, review });
+  } catch (err) {
+    fail(err instanceof Error ? err.message : String(err));
+  }
 
   if (values.format === 'json') {
     emitJson({
       ok: true,
-      mode: 'read-only',
+      mode: review ? 'review' : 'read-only',
       root: running.root,
       host: running.host,
       port: running.port,
@@ -63,7 +71,11 @@ async function runServe(argv: string[]): Promise<number> {
     });
   } else {
     process.stdout.write(`testxify serving ${running.root} at ${running.url}\n`);
-    process.stdout.write('Read-only mode. Press Ctrl+C to stop.\n');
+    if (review) {
+      process.stdout.write('Review mode: local diff comments enabled (loopback-only). Press Ctrl+C to stop.\n');
+    } else {
+      process.stdout.write('Read-only mode. Press Ctrl+C to stop.\n');
+    }
   }
 
   const shutdown = (): void => {

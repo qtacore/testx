@@ -74,21 +74,131 @@ export interface DiffCaseChange extends CaseDiff {
   head?: CaseData;
 }
 
+export interface DiffDirMetaChange {
+  /** POSIX directory path; '' for the repository root */
+  dir: string;
+  /** POSIX path of the `.testx.yaml` metadata file */
+  file: string;
+  kind: 'added' | 'removed' | 'modified' | 'formatOnly';
+  fields: FieldChange[];
+  /** Parsed metadata data: head for added/format-only, base for removed */
+  data?: CaseData;
+  /** Parsed metadata at the base revision for modified entries */
+  base?: CaseData;
+  /** Parsed metadata at the head revision for modified entries */
+  head?: CaseData;
+}
+
 export interface DiffResponse {
   ok: boolean;
   error?: string;
   base: string;
   head: string;
+  rangeKey?: string;
+  baseSnapshot?: string;
+  headSnapshot?: string;
+  baseRevision?: string;
+  headRevision?: string;
   added?: DiffCaseRef[];
   removed?: DiffCaseRef[];
   modified?: DiffCaseChange[];
   formatOnly?: DiffCaseRef[];
+  dirMetas?: DiffDirMetaChange[];
 }
 
-export type View = 'browse' | 'review';
+export type View = 'browse' | 'review' | 'issues';
 
 export type DiffState =
   | { status: 'idle' }
   | { status: 'loading' }
   | { status: 'loaded'; payload: DiffResponse }
   | { status: 'error'; message: string };
+
+export type ReviewAnchorKind = 'case' | 'field' | 'tag' | 'step' | 'dir' | 'round';
+export type ReviewReplyOutcome = 'addressed' | 'needs-info' | 'declined';
+
+export interface ReviewAnchor {
+  kind: ReviewAnchorKind;
+  file: string;
+  dir?: string;
+  caseId?: string;
+  field?: string;
+  tag?: string;
+  stepIndex?: number;
+  stepField?: string;
+  side?: 'base' | 'head';
+  quote?: string;
+}
+
+export interface ReviewDraft {
+  id: string;
+  range: string;
+  rangeKey: string;
+  author: string;
+  createdAt: string;
+  updatedAt: string;
+  body: string;
+  category?: string;
+  severity?: string;
+  anchor: ReviewAnchor;
+}
+
+export interface ReviewReply {
+  id: string;
+  author: string;
+  createdAt: string;
+  outcome: ReviewReplyOutcome;
+  summary: string;
+  changedFiles: string[];
+  changedCases: string[];
+}
+
+export type ReviewCommentStatus = 'submitted' | 'replied' | 'resolved' | 'reopened';
+export type ReviewRoundStatus = 'submitted' | 'claimed' | 'replied' | 'closed';
+export type ReviewAnchorStatus = 'valid' | 'changed' | 'relocated' | 'outdated';
+
+export interface ReviewComment {
+  id: string;
+  range: string;
+  author: string;
+  createdAt: string;
+  body: string;
+  category?: string;
+  severity?: string;
+  anchor: ReviewAnchor;
+  anchorStatus: ReviewAnchorStatus;
+  status: ReviewCommentStatus;
+  replies: ReviewReply[];
+  resolvedAt?: string;
+  reopenedAt?: string;
+}
+
+export interface ReviewRound {
+  id: string;
+  schema: string;
+  range: string;
+  rangeKey: string;
+  baseSnapshot: string;
+  headSnapshot: string;
+  baseRevision: string;
+  headRevision: string;
+  summary: string;
+  createdAt: string;
+  status: ReviewRoundStatus;
+  claimed?: { by: string; at: string; leaseUntil: string };
+  comments: ReviewComment[];
+  changes: { kind: string; file: string; id?: string; fromFile?: string }[];
+}
+
+export interface ReviewState {
+  ok: boolean;
+  enabled: boolean;
+  token?: string;
+  rangeKey?: string;
+  drafts: ReviewDraft[];
+  rounds: ReviewRound[];
+  historyDrafts?: ReviewDraft[];
+  historyRounds?: ReviewRound[];
+  error?: string;
+  code?: string;
+}

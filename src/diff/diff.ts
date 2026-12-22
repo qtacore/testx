@@ -49,11 +49,28 @@ export interface CaseRef {
   file: string;
 }
 
+export interface DirMetaVersion {
+  /** POSIX path of the `.testx.yaml` file relative to the repository root */
+  file: string;
+  /** POSIX directory path containing the metadata file; '' for the repository root */
+  dir: string;
+  source: string;
+  data: Record<string, unknown>;
+}
+
+export interface DirMetaDiff {
+  dir: string;
+  file: string;
+  kind: 'added' | 'removed' | 'modified' | 'formatOnly';
+  fields: FieldChange[];
+}
+
 export interface RepoDiff {
   added: CaseRef[];
   removed: CaseRef[];
   modified: CaseDiff[];
   formatOnly: CaseRef[];
+  dirMetas: DirMetaDiff[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -248,7 +265,45 @@ export function hasSemanticChanges(diff: CaseDiff): boolean {
   return diff.fields.length > 0 || diff.tags.added.length > 0 || diff.tags.removed.length > 0 || diff.steps.length > 0;
 }
 
-export function diffRepos(base: ReadonlyMap<string, CaseVersion>, head: ReadonlyMap<string, CaseVersion>): RepoDiff {
+export function diffDirMetaVersions(base: DirMetaVersion, head: DirMetaVersion): FieldChange[] {
+  return fieldChanges(base.data, head.data, new Set());
+}
+
+export function diffDirMetas(
+  base: ReadonlyMap<string, DirMetaVersion>,
+  head: ReadonlyMap<string, DirMetaVersion>,
+): DirMetaDiff[] {
+  const result: DirMetaDiff[] = [];
+  const keys = [...new Set([...base.keys(), ...head.keys()])].sort();
+  for (const key of keys) {
+    const baseVersion = base.get(key);
+    const headVersion = head.get(key);
+    if (baseVersion === undefined && headVersion !== undefined) {
+      result.push({ dir: headVersion.dir, file: headVersion.file, kind: 'added', fields: [] });
+      continue;
+    }
+    if (headVersion === undefined && baseVersion !== undefined) {
+      result.push({ dir: baseVersion.dir, file: baseVersion.file, kind: 'removed', fields: [] });
+      continue;
+    }
+    if (baseVersion === undefined || headVersion === undefined) continue;
+    const fields = diffDirMetaVersions(baseVersion, headVersion);
+    if (fields.length > 0) {
+      result.push({ dir: headVersion.dir, file: headVersion.file, kind: 'modified', fields });
+    } else if (baseVersion.source !== headVersion.source) {
+      result.push({ dir: headVersion.dir, file: headVersion.file, kind: 'formatOnly', fields: [] });
+    }
+  }
+  result.sort((a, b) => a.dir.localeCompare(b.dir) || a.file.localeCompare(b.file));
+  return result;
+}
+
+export function diffRepos(
+  base: ReadonlyMap<string, CaseVersion>,
+  head: ReadonlyMap<string, CaseVersion>,
+  baseDirMetas: ReadonlyMap<string, DirMetaVersion> = new Map(),
+  headDirMetas: ReadonlyMap<string, DirMetaVersion> = new Map(),
+): RepoDiff {
   const added: CaseRef[] = [];
   const removed: CaseRef[] = [];
   const modified: CaseDiff[] = [];
@@ -284,5 +339,5 @@ export function diffRepos(base: ReadonlyMap<string, CaseVersion>, head: Readonly
   modified.sort(byFile);
   formatOnly.sort(byFile);
 
-  return { added, removed, modified, formatOnly };
+  return { added, removed, modified, formatOnly, dirMetas: diffDirMetas(baseDirMetas, headDirMetas) };
 }

@@ -1,0 +1,453 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://testx.dev/schema/review-round@1.schema.json",
+  "title": "TestX Review Round v1",
+  "description": "A submitted diff review round stored at <git-dir>/testx/reviews/ranges/<baseSnapshot>..<headSnapshot>/rounds/<round-id>/round.json. It references the frozen range-level change snapshot files. Returned by `testx review next` and `testx review show` with changes resolved inline.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "schema",
+    "range",
+    "rangeKey",
+    "baseSnapshot",
+    "headSnapshot",
+    "baseRevision",
+    "headRevision",
+    "summary",
+    "createdAt",
+    "status",
+    "comments",
+    "changes"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "schema": {
+      "const": "testx/review-round@1"
+    },
+    "range": {
+      "type": "string",
+      "minLength": 1
+    },
+    "rangeKey": {
+      "$ref": "https://testx.dev/schema/review-range@1.schema.json#/$defs/rangeKey"
+    },
+    "baseSnapshot": {
+      "$ref": "https://testx.dev/schema/review-range@1.schema.json#/$defs/snapshotId"
+    },
+    "headSnapshot": {
+      "$ref": "https://testx.dev/schema/review-range@1.schema.json#/$defs/snapshotId"
+    },
+    "baseRevision": {
+      "$ref": "https://testx.dev/schema/review-range@1.schema.json#/$defs/revisionId"
+    },
+    "headRevision": {
+      "$ref": "https://testx.dev/schema/review-range@1.schema.json#/$defs/revisionId"
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 4000
+    },
+    "createdAt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": ["submitted", "claimed", "replied", "closed"]
+    },
+    "claimed": {
+      "$ref": "#/$defs/claim"
+    },
+    "comments": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/comment"
+      }
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/changeRef"
+      }
+    }
+  },
+  "$defs": {
+    "anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "file"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["case", "field", "tag", "step", "dir", "round"]
+        },
+        "file": {
+          "type": "string"
+        },
+        "dir": {
+          "type": "string"
+        },
+        "caseId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "field": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tag": {
+          "type": "string",
+          "minLength": 1
+        },
+        "stepIndex": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stepField": {
+          "type": "string",
+          "minLength": 1
+        },
+        "side": {
+          "type": "string",
+          "enum": ["base", "head"]
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": ["case", "field", "tag", "step"]
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["file", "quote"],
+            "properties": {
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "quote": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "dir"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["file", "dir", "quote"],
+            "properties": {
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "dir": {
+                "type": "string"
+              },
+              "quote": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "field"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["file", "field", "quote"],
+            "properties": {
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "field": {
+                "type": "string",
+                "minLength": 1
+              },
+              "quote": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "tag"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["file", "tag", "quote"],
+            "properties": {
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "tag": {
+                "type": "string",
+                "minLength": 1
+              },
+              "quote": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "step"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "required": ["file", "stepIndex", "quote"],
+            "properties": {
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "stepIndex": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "quote": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "round"
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": {
+            "properties": {
+              "file": {
+                "type": "string",
+                "const": ""
+              }
+            }
+          }
+        }
+      ]
+    },
+    "reply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "author", "createdAt", "outcome", "summary", "changedFiles", "changedCases"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["addressed", "needs-info", "declined"]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "changedFiles": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "changedCases": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "comment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "range", "author", "createdAt", "body", "anchor", "anchorStatus", "status", "replies"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "range": {
+          "type": "string",
+          "minLength": 1
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "category": {
+          "type": "string",
+          "enum": ["coverage", "expectation", "step", "style", "question", "other"]
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["low", "medium", "high"]
+        },
+        "anchor": {
+          "$ref": "#/$defs/anchor"
+        },
+        "anchorStatus": {
+          "type": "string",
+          "enum": ["valid", "changed", "relocated", "outdated"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["submitted", "replied", "resolved", "reopened"]
+        },
+        "replies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reply"
+          }
+        },
+        "resolvedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reopenedAt": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["by", "at", "leaseUntil"],
+      "properties": {
+        "by": {
+          "type": "string",
+          "minLength": 1
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "leaseUntil": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "changeRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "file", "path"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["added", "modified", "removed", "formatOnly"]
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^changes/[A-Za-z0-9._-]+\\.json$"
+        }
+      }
+    },
+    "changeSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "file"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["added", "modified", "removed", "formatOnly"]
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fromFile": {
+          "type": "string",
+          "minLength": 1
+        },
+        "base": {},
+        "head": {}
+      }
+    }
+  }
+}

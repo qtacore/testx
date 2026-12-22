@@ -162,6 +162,28 @@ steps:
     assert.match(dirPayload.$id, /dir@1/);
     assert.deepEqual(dirPayload.required, ['schema']);
 
+    const roundSchema = run(dir, ['schema', 'review-round']);
+    assert.equal(roundSchema.status, 0);
+    const roundPayload = JSON.parse(roundSchema.stdout) as { $id: string; properties: Record<string, unknown> };
+    assert.match(roundPayload.$id, /review-round@1/);
+    assert.ok('comments' in roundPayload.properties);
+
+    const storeSchema = run(dir, ['schema', 'review-store']);
+    assert.equal(storeSchema.status, 0);
+    assert.match((JSON.parse(storeSchema.stdout) as { $id: string }).$id, /review-store@1/);
+
+    const rangeSchema = run(dir, ['schema', 'review-range']);
+    assert.equal(rangeSchema.status, 0);
+    assert.match((JSON.parse(rangeSchema.stdout) as { $id: string }).$id, /review-range@1/);
+
+    const changeSchema = run(dir, ['schema', 'review-change']);
+    assert.equal(changeSchema.status, 0);
+    assert.match((JSON.parse(changeSchema.stdout) as { $id: string }).$id, /review-change@1/);
+
+    const feedbackSchema = run(dir, ['schema', 'review-feedback']);
+    assert.equal(feedbackSchema.status, 0);
+    assert.match((JSON.parse(feedbackSchema.stdout) as { $id: string }).$id, /review-feedback@1/);
+
     const config = run(dir, ['schema', 'config']);
     assert.equal(config.status, 2);
     assert.match(config.stderr, /unknown schema/);
@@ -327,6 +349,16 @@ steps:
     assert.equal(existsSync(join(dir, '.testx.yaml')), false);
     assert.equal(existsSync(join(dir, '.testx')), false);
     assert.equal(existsSync(join(dir, '.gitattributes')), false);
+  });
+
+  it('review show exits 1 with TX403 for an unknown round id', () => {
+    const dir = workspace({ '.testx.yaml': 'schema: testx/dir@1\n' });
+    initGitRepo(dir);
+    const result = run(dir, ['review', 'show', 'r-missing', '--format=json']);
+    assert.equal(result.status, 1);
+    const payload = JSON.parse(result.stdout) as { ok: boolean; code: string };
+    assert.equal(payload.ok, false);
+    assert.equal(payload.code, 'TX403');
   });
 
   it('unknown command exits 2', () => {

@@ -8,12 +8,15 @@ import { CaseDetail } from './components/CaseDetail.tsx';
 import { DiffReview } from './components/DiffReview.tsx';
 import { ErrorCard } from './components/ErrorCard.tsx';
 import { FilterSelect } from './components/FilterSelect.tsx';
+import { IssuesPanel } from './components/IssuesPanel.tsx';
 import { Navigator } from './components/Navigator.tsx';
+import { ReviewOverlay } from './components/ReviewCards.tsx';
 import { ReviewPanel } from './components/ReviewPanel.tsx';
 import type { ChangeKind } from './diff.ts';
 import { caseMatches, collectCaseFiles, collectTags, hasActiveFilters, isRecord, isSettled } from './format.ts';
 import { changeLanguage, i18next, LANGUAGE_OPTIONS, normalizeLanguage } from './i18n.ts';
 import { DownloadIcon } from './icons.tsx';
+import { ReviewContext, useReviewController } from './review-context.tsx';
 import { SourceError } from './source/types.ts';
 import type { CaseData, CaseEntry, DiffState, Filters, RepoIndex, View } from './types.ts';
 import { buildRouteUrl, DEFAULT_DIFF_RANGE, readRoute } from './url.ts';
@@ -170,32 +173,65 @@ export default function App() {
     }
   }, [loadCase]);
 
-  const loadDiff = useCallback(async (range: string): Promise<void> => {
+  const loadDiff = useCallback(async (range: string, silent = false): Promise<void> => {
     const requestId = ++diffRequestIdRef.current;
     requestedRangeRef.current = range;
     diffLoadingRef.current = true;
-    setDiffKind(null);
-    setSelectedDiffKey(null);
-    setDiffState({ status: 'loading' });
+    if (!silent) {
+      setDiffKind(null);
+      setSelectedDiffKey(null);
+      setDiffState({ status: 'loading' });
+    }
 
     try {
       const { status, payload } = await fetchDiff(range);
       if (requestId !== diffRequestIdRef.current) return;
       if (status < 200 || status >= 300 || !payload || payload.ok === false) {
-        setDiffState({
-          status: 'error',
-          message: payload?.error || i18next.t('diff.error.requestFailed', { status }),
-        });
+        if (!silent) {
+          setDiffState({
+            status: 'error',
+            message: payload?.error || i18next.t('diff.error.requestFailed', { status }),
+          });
+        }
         return;
       }
       setDiffState({ status: 'loaded', payload });
     } catch (err) {
       if (requestId !== diffRequestIdRef.current) return;
-      setDiffState({ status: 'error', message: err instanceof Error ? err.message : String(err) });
+      if (!silent) {
+        setDiffState({ status: 'error', message: err instanceof Error ? err.message : String(err) });
+      }
     } finally {
       if (requestId === diffRequestIdRef.current) diffLoadingRef.current = false;
     }
   }, []);
+
+  const handleRefreshDiff = useCallback(() => {
+    const trimmed = activeRange.trim();
+    if (trimmed === '') return;
+    void loadDiff(trimmed, true);
+  }, [activeRange, loadDiff]);
+
+  const handleOpenIssues = useCallback(() => {
+    setView('issues');
+  }, []);
+
+  const handleOpenIssueInDiff = useCallback((key: string) => {
+    setDiffKind(null);
+    setSelectedDiffKey(key);
+    setView('review');
+  }, []);
+
+  const diffRangeKey =
+    diffState.status === 'loaded' && diffState.payload.ok !== false ? diffState.payload.rangeKey : undefined;
+  const reviewActive = view === 'review' || view === 'issues';
+  const review = useReviewController({
+    range: activeRange,
+    ...(diffRangeKey === undefined ? {} : { rangeKey: diffRangeKey }),
+    active: reviewActive,
+    onRefreshDiff: handleRefreshDiff,
+    onOpenIssues: handleOpenIssues,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -230,7 +266,7 @@ export default function App() {
   }, [view, activeRange]);
 
   useEffect(() => {
-    if (view !== 'review') return;
+    if (view !== 'review' && view !== 'issues') return;
     const trimmed = activeRange.trim();
     if (trimmed === '') {
       setDiffState({ status: 'error', message: i18next.t('diff.error.emptyRange') });
@@ -241,10 +277,14 @@ export default function App() {
   }, [view, activeRange, loadDiff]);
 
   useEffect(() => {
+    if (view === 'browse') review.closeOverlay();
+  }, [view, review.closeOverlay]);
+
+  useEffect(() => {
     const handlePopState = () => {
       const route = readRoute(window.location.search, supportsDiff);
       setView(route.view);
-      if (route.view === 'review') {
+      if (route.view === 'review' || route.view === 'issues') {
         const nextRange = route.range ?? DEFAULT_DIFF_RANGE;
         setDiffRange(nextRange);
         setActiveRange(nextRange);
@@ -329,6 +369,7 @@ export default function App() {
   };
 
   const handleViewChange = (next: View) => {
+    if (next === 'issues') setDiffKind(null);
     setView(next);
   };
 
@@ -356,13 +397,16 @@ export default function App() {
         : t('app.footer.loadedCount', { loaded, total: files.length })
       : '';
 
-  const pageTitle = view === 'browse' ? t('app.browse.title') : t('app.review.title');
+  const pageTitle =
+    view === 'browse' ? t('app.browse.title') : view === 'issues' ? t('app.issues.title') : t('app.review.title');
   const pageDescription = fatalError
     ? t('app.browse.indexLoadFailed')
     : view === 'browse'
       ? root?.description ||
         (index ? t('app.browse.descriptionWithCount', { count: files.length }) : t('app.browse.description'))
-      : t('app.review.description');
+      : view === 'issues'
+        ? t('app.issues.description')
+        : t('app.review.description');
 
   useEffect(() => {
     try {
@@ -411,140 +455,157 @@ export default function App() {
   };
 
   return (
-    <div
-      className={`app-shell${resizing ? ' is-resizing' : ''}`}
-      style={{ '--sidebar-width': `${sidebarWidth}px` } as CSSProperties}
-    >
-      <ActivityBar view={view} supportsDiff={supportsDiff} onChange={handleViewChange} />
-
-      <aside
-        className={`context-panel${view === 'review' ? ' is-review' : ''}`}
-        aria-label={view === 'browse' ? t('navigator.caseNavigation') : t('diff.panel.label')}
-      >
-        {view === 'browse' ? (
-          <Navigator
-            index={index}
-            fatalError={fatalError}
-            cases={cases}
-            expanded={expanded}
-            selectedFile={selectedFile}
-            filters={filters}
-            files={files}
-            tags={tags}
-            loadStatus={loadStatus}
-            onFilterChange={handleFilterChange}
-            onClearFilters={handleClearFilters}
-            onSelectCase={handleSelectCase}
-            onToggleDirectory={handleToggleDirectory}
-            onTagFocus={handleTagFocus}
-          />
-        ) : (
-          <ReviewPanel
-            index={index}
-            range={diffRange}
-            onRangeChange={setDiffRange}
-            onSubmit={handleDiffSubmit}
-            onSelectRange={handleDiffRangeSelect}
-            state={diffState}
-            activeKind={diffKind}
-            onActiveKindChange={setDiffKind}
-            selectedKey={selectedDiffKey}
-            onSelectKey={setSelectedDiffKey}
-          />
-        )}
-      </aside>
-
+    <ReviewContext.Provider value={review}>
       <div
-        className="sidebar-resizer"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={t('app.resizeSidebar')}
-        aria-valuemin={SIDEBAR_MIN_WIDTH}
-        aria-valuemax={SIDEBAR_MAX_WIDTH}
-        aria-valuenow={sidebarWidth}
-        tabIndex={0}
-        onPointerDown={handleResizerPointerDown}
-        onKeyDown={handleResizerKeyDown}
-        onDoubleClick={() => setSidebarWidth(SIDEBAR_DEFAULT_WIDTH)}
-      />
+        className={`app-shell${resizing ? ' is-resizing' : ''}`}
+        style={{ '--sidebar-width': `${sidebarWidth}px` } as CSSProperties}
+      >
+        <ActivityBar
+          view={view}
+          supportsDiff={supportsDiff}
+          issueCount={review.issueCount}
+          onChange={handleViewChange}
+        />
 
-      <main className="main">
-        <header className="page-header">
-          <div className="page-heading">
-            <h1>{pageTitle}</h1>
-            <p className="page-description">{pageDescription}</p>
-          </div>
-          <div className="page-actions">
-            <div className="language-switch">
-              <FilterSelect
-                label={t('app.language.label')}
-                value={language}
-                options={LANGUAGE_OPTIONS}
-                onChange={(value) => changeLanguage(value)}
-              />
+        {view !== 'issues' && (
+          <>
+            <aside
+              className={`context-panel${view === 'browse' ? '' : ' is-review'}`}
+              aria-label={view === 'browse' ? t('navigator.caseNavigation') : t('diff.panel.label')}
+            >
+              {view === 'browse' ? (
+                <Navigator
+                  index={index}
+                  fatalError={fatalError}
+                  cases={cases}
+                  expanded={expanded}
+                  selectedFile={selectedFile}
+                  filters={filters}
+                  files={files}
+                  tags={tags}
+                  loadStatus={loadStatus}
+                  onFilterChange={handleFilterChange}
+                  onClearFilters={handleClearFilters}
+                  onSelectCase={handleSelectCase}
+                  onToggleDirectory={handleToggleDirectory}
+                  onTagFocus={handleTagFocus}
+                />
+              ) : (
+                <ReviewPanel
+                  index={index}
+                  range={diffRange}
+                  onRangeChange={setDiffRange}
+                  onSubmit={handleDiffSubmit}
+                  onSelectRange={handleDiffRangeSelect}
+                  state={diffState}
+                  activeKind={diffKind}
+                  onActiveKindChange={setDiffKind}
+                  selectedKey={selectedDiffKey}
+                  onSelectKey={setSelectedDiffKey}
+                />
+              )}
+            </aside>
+
+            <div
+              className="sidebar-resizer"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t('app.resizeSidebar')}
+              aria-valuemin={SIDEBAR_MIN_WIDTH}
+              aria-valuemax={SIDEBAR_MAX_WIDTH}
+              aria-valuenow={sidebarWidth}
+              tabIndex={0}
+              onPointerDown={handleResizerPointerDown}
+              onKeyDown={handleResizerKeyDown}
+              onDoubleClick={() => setSidebarWidth(SIDEBAR_DEFAULT_WIDTH)}
+            />
+          </>
+        )}
+
+        <main className={`main${view === 'issues' ? ' is-issues' : ''}`}>
+          <header className="page-header">
+            <div className="page-heading">
+              <h1>{pageTitle}</h1>
+              <p className="page-description">{pageDescription}</p>
             </div>
-            {view === 'browse' && index && !fatalError && (!allLoaded || loadingAll) && (
-              <button
-                className="primary-button"
-                type="button"
-                disabled={loadingAll || allLoaded}
-                onClick={() => void ensureAllCasesLoaded()}
-              >
-                <DownloadIcon className="button-icon" />
-                {loadingAll ? t('common.loading') : t('app.actions.loadAllCases')}
-              </button>
+            <div className="page-actions">
+              <div className="language-switch">
+                <FilterSelect
+                  label={t('app.language.label')}
+                  value={language}
+                  options={LANGUAGE_OPTIONS}
+                  onChange={(value) => changeLanguage(value)}
+                />
+              </div>
+              {view === 'browse' && index && !fatalError && (!allLoaded || loadingAll) && (
+                <button
+                  className="primary-button"
+                  type="button"
+                  disabled={loadingAll || allLoaded}
+                  onClick={() => void ensureAllCasesLoaded()}
+                >
+                  <DownloadIcon className="button-icon" />
+                  {loadingAll ? t('common.loading') : t('app.actions.loadAllCases')}
+                </button>
+              )}
+            </div>
+          </header>
+
+          <div className="main-content">
+            {view === 'browse' ? (
+              <section id="browse-view" className="view" aria-label={t('app.browse.title')}>
+                {fatalError ? (
+                  <ErrorCard title={t('app.loadErrorTitle')} message={fatalError} />
+                ) : (
+                  <>
+                    {index && (
+                      <div className="stat-row" aria-label={t('app.summaryLabel')}>
+                        <div className="stat-card">
+                          <span className="stat-label">{t('app.summary.cases')}</span>
+                          <span className="stat-value">{files.length}</span>
+                        </div>
+                        <div className="stat-card">
+                          <span className="stat-label">{t('app.summary.directories')}</span>
+                          <span className="stat-value">{dirCount}</span>
+                        </div>
+                        <div className="stat-card">
+                          <span className="stat-label">{t('app.summary.loaded')}</span>
+                          <span className="stat-value">
+                            {loaded}
+                            <span className="stat-suffix"> / {files.length}</span>
+                          </span>
+                        </div>
+                        {filtering && (
+                          <div className="stat-card is-active">
+                            <span className="stat-label">{t('app.summary.matchingFilters')}</span>
+                            <span className="stat-value">{matched}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    <CaseDetail index={index} selectedFile={selectedFile} entry={selectedEntry} onLoadCase={loadCase} />
+                  </>
+                )}
+              </section>
+            ) : view === 'issues' ? (
+              <section id="issues-view" className="view" aria-label={t('app.issues.title')}>
+                <IssuesPanel index={index} state={diffState} onOpenInDiff={handleOpenIssueInDiff} />
+              </section>
+            ) : (
+              <section id="review-view" className="view" aria-label={t('app.review.title')}>
+                <DiffReview
+                  index={index}
+                  activeKind={diffKind}
+                  selectedKey={selectedDiffKey}
+                  onSelectKey={setSelectedDiffKey}
+                  state={diffState}
+                />
+              </section>
             )}
           </div>
-        </header>
-
-        <div className="main-content">
-          {view === 'browse' ? (
-            <section id="browse-view" className="view" aria-label={t('app.browse.title')}>
-              {fatalError ? (
-                <ErrorCard title={t('app.loadErrorTitle')} message={fatalError} />
-              ) : (
-                <>
-                  {index && (
-                    <div className="stat-row" aria-label={t('app.summaryLabel')}>
-                      <div className="stat-card">
-                        <span className="stat-label">{t('app.summary.cases')}</span>
-                        <span className="stat-value">{files.length}</span>
-                      </div>
-                      <div className="stat-card">
-                        <span className="stat-label">{t('app.summary.directories')}</span>
-                        <span className="stat-value">{dirCount}</span>
-                      </div>
-                      <div className="stat-card">
-                        <span className="stat-label">{t('app.summary.loaded')}</span>
-                        <span className="stat-value">
-                          {loaded}
-                          <span className="stat-suffix"> / {files.length}</span>
-                        </span>
-                      </div>
-                      {filtering && (
-                        <div className="stat-card is-active">
-                          <span className="stat-label">{t('app.summary.matchingFilters')}</span>
-                          <span className="stat-value">{matched}</span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  <CaseDetail index={index} selectedFile={selectedFile} entry={selectedEntry} onLoadCase={loadCase} />
-                </>
-              )}
-            </section>
-          ) : (
-            <section id="review-view" className="view" aria-label={t('app.review.title')}>
-              <DiffReview
-                activeKind={diffKind}
-                selectedKey={selectedDiffKey}
-                onSelectKey={setSelectedDiffKey}
-                state={diffState}
-              />
-            </section>
-          )}
-        </div>
-      </main>
-    </div>
+        </main>
+      </div>
+      {view !== 'browse' && <ReviewOverlay />}
+    </ReviewContext.Provider>
   );
 }

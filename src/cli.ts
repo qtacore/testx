@@ -13,6 +13,7 @@ import { runFmt } from './commands/fmt.ts';
 import { runInit } from './commands/init.ts';
 import { runMergeDriver } from './commands/merge-driver.ts';
 import { runNew } from './commands/new-case.ts';
+import { runReview } from './commands/review.ts';
 import { runSchema } from './commands/schema.ts';
 import { EXIT_OK, EXIT_USAGE, fail } from './commands/shared.ts';
 import { runShow } from './commands/show.ts';
@@ -46,13 +47,14 @@ Usage:
   testx merge-driver <base> <ours> <theirs>
       Git merge driver entry point: three-way field-level merge; exits 1 on conflict
 
-  testx schema [case|dir]
+  testx schema [case|dir|review-store|review-range|review-round|review-change|review-feedback]
       Print the JSON Schema (default: case)
 
-  testx testxify [path] [--host=<host>] [--port=<port>]
-      Serve a read-only visualization and semantic diff review UI
+  testx testxify [path] [--host=<host>] [--port=<port>] [--review]
+      Serve a visualization and semantic diff review UI; --review enables local
+      diff comments and agent handoff (loopback-only)
 
-  testx testxify serve [path] [--host=<host>] [--port=<port>] [--format=json]
+  testx testxify serve [path] [--host=<host>] [--port=<port>] [--review] [--format=json]
       Same as 'testx testxify', with an explicit serve subcommand
 
   testx testxify index [path] [--check] [--root=<dir>] [--format=json]
@@ -60,6 +62,11 @@ Usage:
 
   testx testxify hook install|uninstall [path] [--root=<dir>] [--format=json]
       Install or remove the pre-commit hook that keeps .testx/index.json up to date
+
+  testx review next [--wait] [--timeout=<seconds>] [--agent=<name>] [--format=json]
+      Claim the next submitted diff review round for an agent
+  testx review list|show|reply|export ...
+      Inspect rounds, reply to comments, and export feedback records (see 'testx review --help')
 
 Common options:
   --root=<dir>   Repository root (defaults to searching upward for the outermost .testx.yaml)
@@ -108,6 +115,8 @@ async function main(): Promise<number> {
       return runDiff(rest);
     case 'merge-driver':
       return runMergeDriver(rest);
+    case 'review':
+      return runReview(rest);
     case 'schema':
       return runSchema(rest);
     case 'testxify':

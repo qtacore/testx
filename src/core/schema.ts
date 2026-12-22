@@ -12,15 +12,26 @@ import type { ErrorObject, ValidateFunction } from 'ajv';
 
 export const CASE_SCHEMA_VERSION = 'testx/case@1';
 export const DIR_SCHEMA_VERSION = 'testx/dir@1';
+export const REVIEW_STORE_SCHEMA_VERSION = 'testx/review-store@1';
+export const REVIEW_RANGE_SCHEMA_VERSION = 'testx/review-range@1';
+export const REVIEW_ROUND_SCHEMA_VERSION = 'testx/review-round@1';
+export const REVIEW_CHANGE_SCHEMA_VERSION = 'testx/review-change@1';
+export const REVIEW_FEEDBACK_SCHEMA_VERSION = 'testx/review-feedback@1';
 
-const SCHEMA_FILES: Record<string, string> = {
+const SCHEMA_FILES = {
   case: 'case@1.schema.json',
   dir: 'dir@1.schema.json',
-};
+  'review-store': 'review-store@1.schema.json',
+  'review-range': 'review-range@1.schema.json',
+  'review-round': 'review-round@1.schema.json',
+  'review-change': 'review-change@1.schema.json',
+  'review-feedback': 'review-feedback@1.schema.json',
+} as const;
 
 export type SchemaName = keyof typeof SCHEMA_FILES;
+export const SCHEMA_NAMES = Object.keys(SCHEMA_FILES) as SchemaName[];
 
-function schemaUrl(name: string): URL {
+function schemaUrl(name: SchemaName): URL {
   return new URL(`../../schema/${SCHEMA_FILES[name]}`, import.meta.url);
 }
 
@@ -36,9 +47,19 @@ export function loadSchema(name: SchemaName): Record<string, unknown> {
 
 const validators = new Map<string, ValidateFunction>();
 
-export function compileValidator(schema: Record<string, unknown>): ValidateFunction {
+function createAjv(schemaToCompile?: Record<string, unknown>): Ajv2020 {
   const ajv = new Ajv2020({ allErrors: true, strict: true });
-  return ajv.compile(schema);
+  const skipId = typeof schemaToCompile?.['$id'] === 'string' ? schemaToCompile['$id'] : undefined;
+  for (const name of SCHEMA_NAMES) {
+    const schema = loadSchema(name);
+    if (skipId !== undefined && schema['$id'] === skipId) continue;
+    ajv.addSchema(schema);
+  }
+  return ajv;
+}
+
+export function compileValidator(schema: Record<string, unknown>): ValidateFunction {
+  return createAjv(schema).compile(schema);
 }
 
 export function getValidator(name: SchemaName): ValidateFunction {

@@ -126,7 +126,8 @@
     "uat/cases/testxify": {
       "path": "uat/cases/testxify",
       "cases": [
-        "uat/cases/testxify/diff-review-view-consistency.testx.yaml"
+        "uat/cases/testxify/diff-review-view-consistency.testx.yaml",
+        "uat/cases/testxify/directory-review-comments.testx.yaml"
       ],
       "dirs": []
     }

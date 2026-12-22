@@ -160,20 +160,42 @@ testx show 991ed8ae-07fd-47f7-aaa0-5159454bae0b --format=json
 
 ## 5. Browse and review in a browser
 
-Start the local read-only viewer:
+Start the local viewer:
 
 ```bash
 testx testxify
 testx testxify --port=4173
+testx testxify --review       # enable local diff review comments and agent handoff
 ```
 
 The UI listens on `127.0.0.1:4173` by default and offers:
 
 - **Browse**: a case tree grouped by directory, filtering by status, priority, tag, and free text, and a detail view with steps, preconditions, tags, and metadata.
-- **Review**: semantic diffs for uncommitted, staged, unstaged, and last-commit changes or a custom Git range (`base..head` / `base...head`). Changed fields, tags, preconditions, and steps are highlighted inline; format-only changes are shown separately. The view and range are stored in the URL (`?view=review&range=HEAD..INDEX`) so links are shareable.
+- **Review**: semantic diffs for uncommitted, staged, unstaged, and last-commit changes or a custom Git range (`base..head` / `base...head`). Changed fields, tags, preconditions, and steps are highlighted inline; format-only changes are shown separately. Directory nodes can be selected to see their changed cases and `.testx.yaml` metadata changes (title, description, `meta` schema, and other metadata fields), which appear as directory metadata entries under the matching directory. The view and range are stored in the URL (`?view=review&range=HEAD..INDEX`) so links are shareable.
 - **Language**: English and Simplified Chinese (`zh-CN`), selectable from the header or `?lang=`.
 
-The viewer is read-only: edit cases in your editor and commit them through Git. From a clone, `pnpm testxify` rebuilds the frontend and serves it. Full details: [docs/testxify.md](docs/testxify.md).
+By default the viewer is read-only: edit cases in your editor and commit them through Git. With `--review` (loopback hosts only), the Review view also accepts comments on changed cases, fields, tags, steps, directories, directory metadata fields, or the whole round. See [Review comments with an agent](#review-comments-with-an-agent). From a clone, `pnpm testxify` rebuilds the frontend and serves it. Full details: [docs/testxify.md](docs/testxify.md).
+
+### Review comments with an agent
+
+`testx testxify --review` enables a local human–agent review loop. Comments stay as editable drafts until you submit them as a round; submitted rounds are immutable, and agent replies never auto-resolve a comment.
+
+1. In the Review view, select the diff range and a target (case, field, tag, step, step field, directory, directory metadata field, or whole round), write a draft comment, optionally set category/severity, and submit the round with an optional summary.
+2. The agent claims the next submitted round, makes the case edits, validates and formats, and replies per comment:
+
+```bash
+testx review next --format=json
+testx review next --wait --timeout=60 --agent=my-agent --format=json
+testx review show <round-id>
+testx review reply <comment-id> --outcome=addressed --summary="Restored the original title." \
+  --file=cases/login.testx.yaml --case=<case-id> --agent=my-agent --format=json
+testx review export --output=review-feedback.jsonl
+```
+
+3. Refresh happens automatically in the open Review view: replies, statuses, and file changes appear without a full reload. Confirm each comment as resolved or reopen it in the UI; the CLI cannot resolve comments. Comments carry an automatic anchor status (`valid`, `changed`, `relocated`, or `outdated`); `changed` is only a UI hint, and `outdated` comments stay actionable for resolve/reopen/export. Rounds from earlier content snapshots are shown in a separate outdated group.
+4. Use `testx review list` to inspect rounds and `testx review export` to write schema-versioned JSONL feedback records (`testx/review-feedback@1`) for later analysis.
+
+The review store lives in the repository's Git directory (`<git-dir>/testx/reviews/`), so it is never committed and does not appear in `git status`. `state.json` is a pointer-only index; range directories are keyed by content snapshot ids (`ranges/<baseSnapshot>..<headSnapshot>/`), where each side is `snap-v1-<sha256>` over the raw bytes of all `*.testx.yaml` case files and `.testx.yaml` metadata at that revision. Because both sides are content-addressed, `HEAD..WORKTREE` keeps the same key after `git add` or after committing, while changing any case or metadata byte produces a new snapshot range. Drafts live in `range.json` (bound to their snapshot key), frozen changed-case snapshots live once at range level under `changes/`, and each round has `round.json` with comments, anchor statuses, replies, and change references. Its record formats are defined by `schema/review-store@1.schema.json`, `schema/review-range@1.schema.json`, `schema/review-round@1.schema.json`, `schema/review-change@1.schema.json`, and `schema/review-feedback@1.schema.json`; inspect them with `testx schema <name>`. A `testx-review` skill is included at `skills/testx-review/SKILL.md` for agents. Full command details: [docs/cli.md](docs/cli.md) and [docs/testxify.md](docs/testxify.md).
 
 ### Publish a static viewer
 
@@ -254,23 +276,30 @@ testx testxify index --check
 
 ### Using TestX from AI agents
 
-Every command supports `--format=json` for stable structured output, and diagnostics carry stable `TX###` error codes plus a fix hint. Agents can call `testx schema case` / `testx schema dir` to read the source-of-truth constraints, `testx new case` to mint ids, and `testx validate --format=json` to self-check edits. Error codes are never renamed or reused. See [docs/cli.md](docs/cli.md) for the full command and error-code reference.
+Every command supports `--format=json` for stable structured output, and diagnostics carry stable `TX###` error codes plus a fix hint. Agents can call `testx schema case` / `testx schema dir` to read the source-of-truth constraints, `testx new case` to mint ids, `testx validate --format=json` to self-check edits, and `testx review next` / `testx review reply` to process human review rounds. Error codes are never renamed or reused. See [docs/cli.md](docs/cli.md) for the full command and error-code reference.
 
 ## 7. Common errors
 
-| Code  | Meaning                                                       | Typical fix                                              |
-| ----- | ------------------------------------------------------------- | -------------------------------------------------------- |
-| TX002 | YAML syntax error                                             | Fix indentation or quoting; avoid tabs                   |
-| TX004 | Anchor or alias used                                          | Inline the value; the strict YAML profile forbids it     |
-| TX006 | Duplicate key                                                 | Remove the repeated field                                |
-| TX101 | Missing required field                                        | Add `schema`, `id`, `title`, or `steps`                  |
-| TX102 | Undefined field                                               | Move extension data under `meta.<namespace>`             |
-| TX202 | Duplicate case id within the repository                       | Give each case its own `id`                              |
-| TX203 | Case has no assertions (warning)                              | Add `expect` to steps                                    |
-| TX205 | File name violates naming convention (warning)                | Use lowercase hyphenated `*.testx.yaml` names            |
-| TX301 | `meta` namespace not declared in any applicable `.testx.yaml` | Declare it in the directory or an ancestor `.testx.yaml` |
-| TX302 | `meta` value does not match its namespace schema              | Adjust the value to the declared inline JSON Schema      |
-| TX902 | File is not canonically formatted (`fmt --check`)             | Run `testx fmt`                                          |
+| Code  | Meaning                                                       | Typical fix                                                  |
+| ----- | ------------------------------------------------------------- | ------------------------------------------------------------ |
+| TX002 | YAML syntax error                                             | Fix indentation or quoting; avoid tabs                       |
+| TX004 | Anchor or alias used                                          | Inline the value; the strict YAML profile forbids it         |
+| TX006 | Duplicate key                                                 | Remove the repeated field                                    |
+| TX101 | Missing required field                                        | Add `schema`, `id`, `title`, or `steps`                      |
+| TX102 | Undefined field                                               | Move extension data under `meta.<namespace>`                 |
+| TX202 | Duplicate case id within the repository                       | Give each case its own `id`                                  |
+| TX203 | Case has no assertions (warning)                              | Add `expect` to steps                                        |
+| TX205 | File name violates naming convention (warning)                | Use lowercase hyphenated `*.testx.yaml` names                |
+| TX301 | `meta` namespace not declared in any applicable `.testx.yaml` | Declare it in the directory or an ancestor `.testx.yaml`     |
+| TX302 | `meta` value does not match its namespace schema              | Adjust the value to the declared inline JSON Schema          |
+| TX401 | Review store unreadable or corrupt                            | Inspect `<git-dir>/testx/reviews/state.json` and range files |
+| TX402 | Review requires a Git repository                              | Run the command inside a Git repository                      |
+| TX403 | Review round not found                                        | Check the round id with `testx review list`                  |
+| TX404 | Review comment or draft not found                             | Refresh the review state and retry with a current id         |
+| TX405 | Invalid review operation or state                             | Check the comment/round status before retrying               |
+| TX406 | Review claim conflict or store busy                           | Wait for the other agent or retry later; do not force it     |
+| TX407 | Review range or diff unavailable                              | Check the diff range and Git revisions                       |
+| TX902 | File is not canonically formatted (`fmt --check`)             | Run `testx fmt`                                              |
 
 ## Where to go next
 

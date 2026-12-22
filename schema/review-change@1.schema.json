@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://testx.dev/schema/review-change@1.schema.json",
+  "title": "TestX Review Change v1",
+  "description": "One frozen changed-case or directory-metadata snapshot stored at range level at <git-dir>/testx/reviews/ranges/<baseSnapshot>..<headSnapshot>/changes/<file>.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "rangeKey", "kind", "file"],
+  "properties": {
+    "schema": {
+      "const": "testx/review-change@1"
+    },
+    "rangeKey": {
+      "$ref": "https://testx.dev/schema/review-range@1.schema.json#/$defs/rangeKey"
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["added", "modified", "removed", "formatOnly"]
+    },
+    "file": {
+      "type": "string",
+      "minLength": 1
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "fromFile": {
+      "type": "string",
+      "minLength": 1
+    },
+    "base": {},
+    "head": {}
+  }
+}

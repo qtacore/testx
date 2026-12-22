@@ -8,7 +8,9 @@ import {
   type SequenceEntry,
 } from '../diff.ts';
 import { formatUnknown, isRecord } from '../format.ts';
-import type { CaseData, FieldChange, StepChange } from '../types.ts';
+import { caseAnchorFor, fieldAnchorFor, stepAnchorFor, stepFieldAnchorFor, tagAnchorFor } from '../review-targets.ts';
+import type { CaseData, FieldChange, ReviewAnchor, StepChange } from '../types.ts';
+import { ReviewRegion } from './ReviewRegion.tsx';
 
 const MANAGED_FIELDS = new Set([
   'title',
@@ -115,13 +117,22 @@ function buildStepEntries(item: ChangedCase, viewData: CaseData): StepEntry[] {
   return entries;
 }
 
-function StatusPill({ value, old = false }: { value: string; old?: boolean }) {
-  return (
-    <span className={`case-status status-${value}${old ? ' is-old' : ''}`}>
+function StatusPill({ value, old = false, anchor }: { value: string; old?: boolean; anchor?: ReviewAnchor }) {
+  const className = `case-status status-${value}${old ? ' is-old' : ''}`;
+  const content = (
+    <>
       <span className="status-dot" aria-hidden="true" />
       {value}
-    </span>
+    </>
   );
+  if (anchor !== undefined) {
+    return (
+      <ReviewRegion as="span" className={className} anchor={anchor} compact>
+        {content}
+      </ReviewRegion>
+    );
+  }
+  return <span className={className}>{content}</span>;
 }
 
 function StatusValue({ value, old = false }: { value: unknown; old?: boolean }) {
@@ -132,10 +143,20 @@ function StatusValue({ value, old = false }: { value: unknown; old?: boolean }) 
   );
 }
 
-function MetaField({ label, value, change }: { label: string; value: string | null; change: FieldChange | undefined }) {
+function MetaField({
+  label,
+  value,
+  change,
+  anchor,
+}: {
+  label: string;
+  value: string | null;
+  change: FieldChange | undefined;
+  anchor: ReviewAnchor;
+}) {
   if (change === undefined && value === null) return null;
   return (
-    <span className="case-meta-item">
+    <ReviewRegion as="span" className="case-meta-item" anchor={anchor} compact>
       <span className="meta-label">{label}</span>
       {change !== undefined ? (
         <span className="diff-inline">
@@ -145,7 +166,7 @@ function MetaField({ label, value, change }: { label: string; value: string | nu
       ) : (
         <span className="meta-value">{value}</span>
       )}
-    </span>
+    </ReviewRegion>
   );
 }
 
@@ -182,10 +203,13 @@ function ChangedFieldValue({ change }: { change: FieldChange }) {
   );
 }
 
-function StepFields({ entry }: { entry: StepEntry }) {
+function StepFields({ entry, item }: { entry: StepEntry; item: ChangedCase }) {
   const { t } = useTranslation();
   const step = entry.step;
   const record = isRecord(step) ? step : null;
+  const stepIndex = entry.number - 1;
+  const side: 'base' | 'head' = entry.state === 'removed' || item.kind === 'removed' ? 'base' : 'head';
+  const stepAnchor = stepAnchorFor(item, stepIndex, step, side);
 
   if (record === null) {
     const change = entry.state === 'modified' ? entry.fields?.[0] : undefined;
@@ -217,34 +241,37 @@ function StepFields({ entry }: { entry: StepEntry }) {
         const change = changeByField.get(key);
         const labelKey = STEP_FIELD_LABEL[key];
         const label = labelKey === undefined ? key : t(labelKey);
+        const anchor = key === '' ? stepAnchor : stepFieldAnchorFor(item, stepIndex, step, key, side);
         if (change !== undefined) {
           return (
-            <div key={key} className="step-field is-changed">
+            <ReviewRegion key={key} className="step-field is-changed" anchor={anchor}>
               <span className="step-field-label">{label}</span>
               <ChangedFieldValue change={change} />
-            </div>
+            </ReviewRegion>
           );
         }
         if (record[key] === undefined) return null;
         return (
-          <div key={key} className="step-field">
+          <ReviewRegion key={key} className="step-field" anchor={anchor}>
             <span className="step-field-label">{label}</span>
             <div className="step-value">{formatUnknown(record[key])}</div>
-          </div>
+          </ReviewRegion>
         );
       })}
     </>
   );
 }
 
-function StepCard({ entry }: { entry: StepEntry }) {
+function StepCard({ entry, item }: { entry: StepEntry; item: ChangedCase }) {
   const { t } = useTranslation();
   const classes = ['step-card', 'diff-step'];
   if (entry.state === 'added' || entry.state === 'removed' || entry.state === 'modified') {
     classes.push(`is-${entry.state}`);
   }
+  const side: 'base' | 'head' = entry.state === 'removed' || item.kind === 'removed' ? 'base' : 'head';
+  const anchor = stepAnchorFor(item, entry.number - 1, entry.step, side);
   return (
-    <li className={classes.join(' ')}>
+    <ReviewRegion as="li" className={classes.join(' ')} anchor={anchor}>
       <span className="step-number" aria-hidden="true">
         {entry.number}
       </span>
@@ -265,9 +292,9 @@ function StepCard({ entry }: { entry: StepEntry }) {
             )}
           </div>
         )}
-        <StepFields entry={entry} />
+        <StepFields entry={entry} item={item} />
       </div>
-    </li>
+    </ReviewRegion>
   );
 }
 
@@ -345,15 +372,24 @@ export function CaseDiffView({ item }: { item: ChangedCase }) {
     headPriority !== null ||
     headOwner !== null;
 
+  const caseAnchor = caseAnchorFor(item);
+  const fieldAnchor = (field: string): ReviewAnchor => fieldAnchorFor(item, field) ?? caseAnchor;
+
   return (
-    <article className={`case-detail case-diff ${kindClass}`}>
-      <div className="case-diff-bar">
+    <ReviewRegion
+      as="article"
+      className={`case-detail case-diff ${kindClass}`}
+      anchor={caseAnchor}
+      highlight={false}
+      showTrigger={false}
+    >
+      <ReviewRegion className="case-diff-bar" anchor={caseAnchor}>
         <span className={`diff-kind-badge ${kindClass}`}>{t(CHANGE_KIND_LABEL_KEY[kind])}</span>
         <span className="case-diff-file">{item.file}</span>
         {typeof diff?.fromFile === 'string' && (
           <span className="moved-note">{t('diff.detail.movedFrom', { file: diff.fromFile })}</span>
         )}
-      </div>
+      </ReviewRegion>
 
       {kind === 'added' && <p className="case-diff-note is-added">{t('diff.caseDiff.addedNote')}</p>}
       {kind === 'removed' && <p className="case-diff-note is-removed">{t('diff.caseDiff.removedNote')}</p>}
@@ -364,35 +400,47 @@ export function CaseDiffView({ item }: { item: ChangedCase }) {
           <div className="case-meta">
             {(statusChange !== undefined || headStatus !== null) &&
               (statusChange !== undefined ? (
-                <span className="diff-inline">
+                <ReviewRegion as="span" className="diff-inline" anchor={fieldAnchor('status')} compact>
                   {'from' in statusChange && <StatusValue value={statusChange.from} old />}
                   {'to' in statusChange && <StatusValue value={statusChange.to} />}
-                </span>
+                </ReviewRegion>
               ) : headStatus !== null ? (
-                <StatusPill value={headStatus} />
+                <StatusPill value={headStatus} anchor={fieldAnchor('status')} />
               ) : null)}
-            <MetaField label={t('caseDetail.meta.priority')} value={headPriority} change={priorityChange} />
-            <MetaField label={t('caseDetail.meta.owner')} value={headOwner} change={ownerChange} />
+            <MetaField
+              label={t('caseDetail.meta.priority')}
+              value={headPriority}
+              change={priorityChange}
+              anchor={fieldAnchor('priority')}
+            />
+            <MetaField
+              label={t('caseDetail.meta.owner')}
+              value={headOwner}
+              change={ownerChange}
+              anchor={fieldAnchor('owner')}
+            />
           </div>
         )}
-        <h2>
+        <ReviewRegion as="h2" anchor={fieldAnchor('title')}>
           {titleChange !== undefined && 'from' in titleChange && (
             <span className="diff-old-line">{formatUnknown(titleChange.from)}</span>
           )}
           <span>{getCaseTitle(item)}</span>
-        </h2>
+        </ReviewRegion>
         {descriptionChange !== undefined ? (
-          <div className="case-description diff-stacked-text">
+          <ReviewRegion as="div" className="case-description diff-stacked-text" anchor={fieldAnchor('description')}>
             {'from' in descriptionChange && <DiffBlock kind="removed" value={descriptionChange.from} />}
             {'to' in descriptionChange && <DiffBlock kind="added" value={descriptionChange.to} />}
-          </div>
+          </ReviewRegion>
         ) : headDescription !== null ? (
-          <p className="case-description">{headDescription}</p>
+          <ReviewRegion as="p" className="case-description" anchor={fieldAnchor('description')}>
+            {headDescription}
+          </ReviewRegion>
         ) : null}
         {hasFacts && (
           <dl className="case-facts">
             {showId && (
-              <div className="case-fact">
+              <ReviewRegion className="case-fact" anchor={fieldAnchor('id')} inlineThread={false}>
                 <dt>{t('caseDetail.meta.id')}</dt>
                 <dd className="mono">
                   {idChange !== undefined ? (
@@ -404,7 +452,7 @@ export function CaseDiffView({ item }: { item: ChangedCase }) {
                     headId
                   )}
                 </dd>
-              </div>
+              </ReviewRegion>
             )}
             {showTags && (
               <div className="case-fact">
@@ -414,15 +462,27 @@ export function CaseDiffView({ item }: { item: ChangedCase }) {
                     const label = String(tag);
                     const isNew = kind === 'modified' && addedTags.has(label);
                     return (
-                      <span key={`head-${label}`} className={`case-tag${isNew ? ' is-added' : ''}`}>
+                      <ReviewRegion
+                        key={`head-${label}`}
+                        as="span"
+                        className={`case-tag${isNew ? ' is-added' : ''}`}
+                        anchor={tagAnchorFor(item, label, false)}
+                        compact
+                      >
                         #{label}
-                      </span>
+                      </ReviewRegion>
                     );
                   })}
                   {removedTags.map((tag) => (
-                    <span key={`removed-${tag}`} className="case-tag is-removed">
+                    <ReviewRegion
+                      key={`removed-${tag}`}
+                      as="span"
+                      className="case-tag is-removed"
+                      anchor={tagAnchorFor(item, tag, true)}
+                      compact
+                    >
                       #{tag}
-                    </span>
+                    </ReviewRegion>
                   ))}
                 </dd>
               </div>
@@ -432,7 +492,7 @@ export function CaseDiffView({ item }: { item: ChangedCase }) {
       </header>
 
       {preconditionEntries !== null && preconditionEntries.length > 0 && (
-        <section className="detail-section">
+        <ReviewRegion as="section" className="detail-section" anchor={fieldAnchor('preconditions')}>
           <h3>{t('caseDetail.preconditions')}</h3>
           <ul className={`preconditions${preconditionSequence !== null ? ' diff-list' : ''}`}>
             {preconditionEntries.map((entry, index) => (
@@ -460,7 +520,7 @@ export function CaseDiffView({ item }: { item: ChangedCase }) {
               </li>
             ))}
           </ul>
-        </section>
+        </ReviewRegion>
       )}
 
       {stepEntries.length > 0 && (
@@ -470,14 +530,14 @@ export function CaseDiffView({ item }: { item: ChangedCase }) {
           </h3>
           <ol className="steps">
             {stepEntries.map((entry) => (
-              <StepCard key={entry.key} entry={entry} />
+              <StepCard key={entry.key} entry={entry} item={item} />
             ))}
           </ol>
         </section>
       )}
 
       {showMeta && (
-        <section className="detail-section">
+        <ReviewRegion as="section" className="detail-section" anchor={fieldAnchor('meta')}>
           <h3>{t('caseDetail.metaSection')}</h3>
           {metaChange !== undefined ? (
             <div className="diff-meta-stack">
@@ -487,7 +547,7 @@ export function CaseDiffView({ item }: { item: ChangedCase }) {
           ) : (
             headMeta !== null && <MetaJsonBlock value={headMeta} />
           )}
-        </section>
+        </ReviewRegion>
       )}
 
       {extraFields.length > 0 && (
@@ -495,14 +555,14 @@ export function CaseDiffView({ item }: { item: ChangedCase }) {
           <h3>{t('diff.caseDiff.otherChanges')}</h3>
           <ul className="diff-field-list">
             {extraFields.map((field) => (
-              <li key={field.field} className="diff-field-row">
+              <ReviewRegion key={field.field} as="li" className="diff-field-row" anchor={fieldAnchor(field.field)}>
                 <span className="diff-field-label">{field.field === '' ? t('diff.change.value') : field.field}</span>
                 <ChangedFieldValue change={field} />
-              </li>
+              </ReviewRegion>
             ))}
           </ul>
         </section>
       )}
-    </article>
+    </ReviewRegion>
   );
 }

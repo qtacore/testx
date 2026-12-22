@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import { diffRepos, type RepoDiff } from '../diff/diff.ts';
-import { loadCaseVersionsAtRev, parseRange, resolveRange } from '../repo/git.ts';
+import { loadCaseVersionsAtRev, loadDirMetaVersionsAtRev, parseRange, resolveRange } from '../repo/git.ts';
 import { findRoot } from '../repo/repo.ts';
 import { EXIT_OK, emitJson, fail, formatValue, resolveRootOption } from './shared.ts';
 
@@ -49,12 +49,27 @@ function printDiffText(spec: string, diff: RepoDiff): void {
   for (const item of diff.formatOnly) {
     process.stdout.write(`format-only ${item.file}${item.id === undefined ? '' : ` (${item.id})`}\n`);
   }
+  for (const meta of diff.dirMetas) {
+    if (meta.kind === 'added') {
+      process.stdout.write(`directory metadata added ${meta.file}\n`);
+    } else if (meta.kind === 'removed') {
+      process.stdout.write(`directory metadata removed ${meta.file}\n`);
+    } else if (meta.kind === 'formatOnly') {
+      process.stdout.write(`directory metadata format-only ${meta.file}\n`);
+    } else {
+      process.stdout.write(`directory metadata modified ${meta.file}\n`);
+      for (const field of meta.fields) {
+        process.stdout.write(`  ${field.field}: ${formatValue(field.from)} -> ${formatValue(field.to)}\n`);
+      }
+    }
+  }
 
   if (
     diff.added.length === 0 &&
     diff.removed.length === 0 &&
     diff.modified.length === 0 &&
-    diff.formatOnly.length === 0
+    diff.formatOnly.length === 0 &&
+    diff.dirMetas.length === 0
   ) {
     process.stdout.write('✔ No semantic changes\n');
   }
@@ -79,7 +94,9 @@ export function runDiff(argv: string[]): number {
   const range = resolveRange(root, spec);
   const base = loadCaseVersionsAtRev(root, range.base);
   const head = loadCaseVersionsAtRev(root, range.head);
-  const diff = diffRepos(base, head);
+  const baseDirMetas = loadDirMetaVersionsAtRev(root, range.base);
+  const headDirMetas = loadDirMetaVersionsAtRev(root, range.head);
+  const diff = diffRepos(base, head, baseDirMetas, headDirMetas);
 
   if (values.format === 'json') {
     emitJson({
@@ -97,6 +114,7 @@ export function runDiff(argv: string[]): number {
       removed: diff.removed,
       modified: diff.modified,
       formatOnly: diff.formatOnly,
+      dirMetas: diff.dirMetas,
     });
     return EXIT_OK;
   }

@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://testx.dev/schema/review-feedback@1.schema.json",
+  "title": "TestX Review Feedback Record v1",
+  "description": "One JSONL feedback record exported by `testx review export`: a single review comment with its content-addressed range, anchor and anchor status, category/severity, agent replies, outcome, and frozen change snapshots.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "roundId",
+    "roundStatus",
+    "range",
+    "rangeKey",
+    "baseSnapshot",
+    "headSnapshot",
+    "baseRevision",
+    "headRevision",
+    "submittedAt",
+    "roundSummary",
+    "commentId",
+    "author",
+    "createdAt",
+    "body",
+    "anchor",
+    "anchorStatus",
+    "commentStatus",
+    "replies",
+    "changes"
+  ],
+  "properties": {
+    "schema": {
+      "const": "testx/review-feedback@1"
+    },
+    "roundId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "roundStatus": {
+      "type": "string",
+      "enum": ["submitted", "claimed", "replied", "closed"]
+    },
+    "range": {
+      "type": "string",
+      "minLength": 1
+    },
+    "rangeKey": {
+      "$ref": "https://testx.dev/schema/review-range@1.schema.json#/$defs/rangeKey"
+    },
+    "baseSnapshot": {
+      "$ref": "https://testx.dev/schema/review-range@1.schema.json#/$defs/snapshotId"
+    },
+    "headSnapshot": {
+      "$ref": "https://testx.dev/schema/review-range@1.schema.json#/$defs/snapshotId"
+    },
+    "baseRevision": {
+      "$ref": "https://testx.dev/schema/review-range@1.schema.json#/$defs/revisionId"
+    },
+    "headRevision": {
+      "$ref": "https://testx.dev/schema/review-range@1.schema.json#/$defs/revisionId"
+    },
+    "submittedAt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "roundSummary": {
+      "type": "string",
+      "maxLength": 4000
+    },
+    "commentId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "author": {
+      "type": "string",
+      "minLength": 1
+    },
+    "createdAt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "body": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "category": {
+      "type": "string",
+      "enum": ["coverage", "expectation", "step", "style", "question", "other"]
+    },
+    "severity": {
+      "type": "string",
+      "enum": ["low", "medium", "high"]
+    },
+    "anchor": {
+      "$ref": "https://testx.dev/schema/review-round@1.schema.json#/$defs/anchor"
+    },
+    "anchorStatus": {
+      "type": "string",
+      "enum": ["valid", "changed", "relocated", "outdated"]
+    },
+    "commentStatus": {
+      "type": "string",
+      "enum": ["submitted", "replied", "resolved", "reopened"]
+    },
+    "replies": {
+      "type": "array",
+      "items": {
+        "$ref": "https://testx.dev/schema/review-round@1.schema.json#/$defs/reply"
+      }
+    },
+    "resolvedAt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reopenedAt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "$ref": "https://testx.dev/schema/review-round@1.schema.json#/$defs/changeSnapshot"
+      }
+    }
+  }
+}

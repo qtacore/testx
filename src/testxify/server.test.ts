@@ -348,4 +348,249 @@ steps:
       assert.match(mergeBaseBody.error, /merge-base range does not support/);
     });
   });
+
+  it('reports directory metadata changes in the diff API across index and working tree', async () => {
+    const authBase = 'schema: testx/dir@1\ntitle: Auth\ndescription: Auth cases\n';
+    const authStaged = 'schema: testx/dir@1\ntitle: Auth staged\ndescription: Auth cases\n';
+    const authWorktree = 'schema: testx/dir@1\ntitle: Auth worktree\ndescription: Auth cases\n';
+    const dir = workspace(dirs, {
+      '.testx.yaml': ROOT_META,
+      'cases/auth/.testx.yaml': authBase,
+      'cases/auth/login.testx.yaml': caseYaml(ID_KEEP, 'Login'),
+    });
+    initGitRepo(dir);
+    commitAll(dir, 'base');
+
+    writeFileSync(join(dir, 'cases/auth/.testx.yaml'), authStaged, 'utf8');
+    git(dir, ['add', 'cases/auth/.testx.yaml']);
+    writeFileSync(join(dir, 'cases/auth/.testx.yaml'), authWorktree, 'utf8');
+    mkdirSync(join(dir, 'cases/new'), { recursive: true });
+    writeFileSync(join(dir, 'cases/new/.testx.yaml'), 'schema: testx/dir@1\ntitle: New\n', 'utf8');
+
+    interface DirMetaPayload {
+      ok: boolean;
+      dirMetas: {
+        dir: string;
+        file: string;
+        kind: string;
+        fields: { field: string; from?: unknown; to?: unknown }[];
+        base?: Record<string, unknown>;
+        head?: Record<string, unknown>;
+        data?: Record<string, unknown>;
+      }[];
+    }
+
+    await withServer(dir, async (server) => {
+      const stagedRes = await fetch(`${server.url}api/diff?range=${encodeURIComponent('HEAD..INDEX')}`);
+      assert.equal(stagedRes.status, 200);
+      const staged = (await stagedRes.json()) as DirMetaPayload;
+      assert.equal(staged.dirMetas.length, 1);
+      assert.equal(staged.dirMetas[0]!.dir, 'cases/auth');
+      assert.equal(staged.dirMetas[0]!.file, 'cases/auth/.testx.yaml');
+      assert.equal(staged.dirMetas[0]!.kind, 'modified');
+      assert.deepEqual(staged.dirMetas[0]!.fields, [{ field: 'title', from: 'Auth', to: 'Auth staged' }]);
+      assert.equal(staged.dirMetas[0]!.base?.['title'], 'Auth');
+      assert.equal(staged.dirMetas[0]!.head?.['title'], 'Auth staged');
+
+      const worktreeRes = await fetch(`${server.url}api/diff?range=${encodeURIComponent('HEAD..WORKTREE')}`);
+      assert.equal(worktreeRes.status, 200);
+      const worktree = (await worktreeRes.json()) as DirMetaPayload;
+      assert.equal(worktree.dirMetas[0]!.head?.['title'], 'Auth worktree');
+      assert.equal(worktree.dirMetas[0]!.base?.['title'], 'Auth');
+      const added = worktree.dirMetas.find((meta) => meta.dir === 'cases/new');
+      assert.ok(added);
+      assert.equal(added.kind, 'added');
+      assert.equal(added.data?.['title'], 'New');
+    });
+  });
+
+  it('keeps review writes disabled by default and enables protected review routes with --review', async () => {
+    const dir = workspace(dirs, {
+      '.testx.yaml': ROOT_META,
+      'cases/login.testx.yaml': caseYaml(ID_KEEP, 'Login succeeds'),
+    });
+    initGitRepo(dir);
+    commitAll(dir, 'base');
+    writeFileSync(join(dir, 'cases/login.testx.yaml'), caseYaml(ID_KEEP, 'Login succeeds updated'), 'utf8');
+    const range = 'HEAD..WORKTREE';
+
+    await withServer(dir, async (server) => {
+      const state = (await (
+        await fetch(`${server.url}api/review/state?range=${encodeURIComponent(range)}`)
+      ).json()) as {
+        ok: boolean;
+        enabled: boolean;
+        drafts: unknown[];
+        rounds: unknown[];
+      };
+      assert.equal(state.ok, true);
+      assert.equal(state.enabled, false);
+      assert.deepEqual(state.drafts, []);
+
+      const denied = await fetch(`${server.url}api/review/drafts`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ range, anchor: { kind: 'round', file: '' }, body: 'nope' }),
+      });
+      assert.equal(denied.status, 405);
+    });
+
+    await assert.rejects(startTestxifyServer({ root: dir, host: '0.0.0.0', port: 0, review: true }), /loopback host/);
+
+    const reviewServer = await startTestxifyServer({ root: dir, host: '127.0.0.1', port: 0, review: true });
+    try {
+      const diffRes = await fetch(`${reviewServer.url}api/diff?range=${encodeURIComponent(range)}`);
+      assert.equal(diffRes.status, 200);
+      const diff = (await diffRes.json()) as {
+        ok: boolean;
+        rangeKey: string;
+        baseSnapshot: string;
+        headSnapshot: string;
+        baseRevision: string;
+        headRevision: string;
+      };
+      assert.equal(diff.ok, true);
+      assert.match(diff.rangeKey, /^snap-v1-[0-9a-f]{64}\.\.snap-v1-[0-9a-f]{64}$/);
+      assert.equal(diff.rangeKey, `${diff.baseSnapshot}..${diff.headSnapshot}`);
+      assert.equal(diff.headRevision, 'worktree');
+      const rangeKey = diff.rangeKey;
+
+      const state = (await (
+        await fetch(
+          `${reviewServer.url}api/review/state?range=${encodeURIComponent(range)}&rangeKey=${encodeURIComponent(rangeKey)}`,
+        )
+      ).json()) as { ok: boolean; enabled: boolean; token: string; drafts: unknown[]; rangeKey: string };
+      assert.equal(state.enabled, true);
+      assert.equal(state.rangeKey, rangeKey);
+      assert.equal(typeof state.token, 'string');
+      assert.ok(state.token.length > 10);
+
+      const payload = {
+        range,
+        rangeKey,
+        anchor: {
+          kind: 'field',
+          file: 'cases/login.testx.yaml',
+          caseId: ID_KEEP,
+          field: 'title',
+          side: 'head',
+          quote: 'Login succeeds updated',
+        },
+        body: 'Please keep the original title.',
+      };
+      const noToken = await fetch(`${reviewServer.url}api/review/drafts`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      assert.equal(noToken.status, 403);
+
+      const crossOrigin = await fetch(`${reviewServer.url}api/review/drafts`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-testx-review-token': state.token,
+          origin: 'http://evil.example',
+        },
+        body: JSON.stringify(payload),
+      });
+      assert.equal(crossOrigin.status, 403);
+
+      const createdRes = await fetch(`${reviewServer.url}api/review/drafts`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-testx-review-token': state.token },
+        body: JSON.stringify(payload),
+      });
+      assert.equal(createdRes.status, 200);
+      const created = (await createdRes.json()) as { ok: boolean; draft: { id: string; rangeKey: string } };
+      assert.equal(created.ok, true);
+      assert.equal(created.draft.rangeKey, rangeKey);
+
+      const withDraft = (await (
+        await fetch(
+          `${reviewServer.url}api/review/state?range=${encodeURIComponent(range)}&rangeKey=${encodeURIComponent(rangeKey)}`,
+        )
+      ).json()) as { drafts: { id: string }[]; rounds: unknown[]; historyRounds: unknown[] };
+      assert.equal(withDraft.drafts.length, 1);
+      assert.equal(withDraft.rounds.length, 0);
+      assert.deepEqual(withDraft.historyRounds, []);
+
+      const submittedRes = await fetch(`${reviewServer.url}api/review/submit`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-testx-review-token': state.token },
+        body: JSON.stringify({ range, rangeKey, summary: 'Round summary' }),
+      });
+      assert.equal(submittedRes.status, 200);
+      const submitted = (await submittedRes.json()) as {
+        ok: boolean;
+        round: {
+          id: string;
+          status: string;
+          rangeKey: string;
+          comments: { id: string; status: string; anchorStatus: string }[];
+        };
+      };
+      assert.equal(submitted.ok, true);
+      assert.equal(submitted.round.status, 'submitted');
+      assert.equal(submitted.round.rangeKey, rangeKey);
+      assert.equal(submitted.round.comments[0]!.anchorStatus, 'valid');
+      const commentId = submitted.round.comments[0]!.id;
+
+      const resolvedRes = await fetch(`${reviewServer.url}api/review/confirm`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-testx-review-token': state.token },
+        body: JSON.stringify({ commentId, action: 'resolve' }),
+      });
+      assert.equal(resolvedRes.status, 200);
+      const resolved = (await resolvedRes.json()) as {
+        ok: boolean;
+        round: { status: string };
+        comment: { status: string };
+      };
+      assert.equal(resolved.comment.status, 'resolved');
+      assert.equal(resolved.round.status, 'closed');
+
+      const unknown = await fetch(`${reviewServer.url}api/review/nope`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-testx-review-token': state.token },
+        body: '{}',
+      });
+      assert.equal(unknown.status, 404);
+
+      const missingDraft = await fetch(`${reviewServer.url}api/review/drafts/delete`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-testx-review-token': state.token },
+        body: JSON.stringify({ id: 'd-missing' }),
+      });
+      assert.equal(missingDraft.status, 404);
+      assert.equal(((await missingDraft.json()) as { code: string }).code, 'TX404');
+
+      const storeDir = join(dir, '.git', 'testx', 'reviews');
+      mkdirSync(storeDir, { recursive: true });
+      const lockPath = join(storeDir, 'lock');
+      writeFileSync(lockPath, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }), 'utf8');
+      try {
+        const busy = await fetch(`${reviewServer.url}api/review/drafts`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-testx-review-token': state.token },
+          body: JSON.stringify(payload),
+        });
+        assert.equal(busy.status, 409);
+        assert.equal(((await busy.json()) as { code: string }).code, 'TX406');
+      } finally {
+        rmSync(lockPath, { force: true });
+      }
+
+      const status = spawnSync('git', ['status', '--porcelain'], { cwd: dir, encoding: 'utf8' });
+      assert.equal(status.status, 0);
+      const statusLines = status.stdout
+        .trim()
+        .split('\n')
+        .filter((line) => line !== '');
+      assert.ok(statusLines.every((line) => line.endsWith('cases/login.testx.yaml')));
+      assert.ok(!status.stdout.includes('reviews'));
+    } finally {
+      await reviewServer.close();
+    }
+  });
 });

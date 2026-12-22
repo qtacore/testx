@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://testx.dev/schema/review-store@1.schema.json",
+  "title": "TestX Review Store v1",
+  "description": "Pointer-only index at <git-dir>/testx/reviews/state.json. It references range directories keyed by content snapshot ids and round directories; it never stores comment bodies, drafts, or change snapshots. It is never committed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "ranges", "rounds"],
+  "properties": {
+    "schema": {
+      "const": "testx/review-store@1"
+    },
+    "ranges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/rangePointer"
+      }
+    },
+    "rounds": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/roundPointer"
+      }
+    }
+  },
+  "$defs": {
+    "rangePointer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "range", "baseSnapshot", "headSnapshot", "baseRevision", "headRevision", "dir"],
+      "properties": {
+        "key": {
+          "$ref": "https://testx.dev/schema/review-range@1.schema.json#/$defs/rangeKey"
+        },
+        "range": {
+          "type": "string",
+          "minLength": 1
+        },
+        "baseSnapshot": {
+          "$ref": "https://testx.dev/schema/review-range@1.schema.json#/$defs/snapshotId"
+        },
+        "headSnapshot": {
+          "$ref": "https://testx.dev/schema/review-range@1.schema.json#/$defs/snapshotId"
+        },
+        "baseRevision": {
+          "$ref": "https://testx.dev/schema/review-range@1.schema.json#/$defs/revisionId"
+        },
+        "headRevision": {
+          "$ref": "https://testx.dev/schema/review-range@1.schema.json#/$defs/revisionId"
+        },
+        "dir": {
+          "type": "string",
+          "pattern": "^ranges/[^/]+$"
+        }
+      }
+    },
+    "roundPointer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "rangeKey", "dir"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rangeKey": {
+          "$ref": "https://testx.dev/schema/review-range@1.schema.json#/$defs/rangeKey"
+        },
+        "dir": {
+          "type": "string",
+          "pattern": "^ranges/[^/]+/rounds/[^/]+$"
+        }
+      }
+    }
+  }
+}

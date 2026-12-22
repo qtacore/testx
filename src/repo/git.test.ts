@@ -303,6 +303,58 @@ steps:
     );
   });
 
+  it('includes directory metadata changes in text and JSON output', () => {
+    const dir = initRepo();
+    write(dir, '.testx.yaml', 'schema: testx/dir@1\ntitle: Root\n');
+    write(dir, 'cases/auth/.testx.yaml', 'schema: testx/dir@1\ntitle: Auth\ndescription: Auth cases\n');
+    write(dir, 'cases/removed/.testx.yaml', 'schema: testx/dir@1\ntitle: Removed\n');
+    commitAll(dir, 'base');
+
+    write(dir, 'cases/auth/.testx.yaml', 'schema: testx/dir@1\ntitle: Auth updated\ndescription: Auth cases\n');
+    write(dir, 'cases/new/.testx.yaml', 'schema: testx/dir@1\ntitle: New\n');
+    rmSync(join(dir, 'cases/removed/.testx.yaml'));
+    commitAll(dir, 'directory metadata');
+
+    const textResult = run(dir, ['diff', 'HEAD~1..HEAD']);
+    assert.equal(textResult.status, 0, textResult.stderr);
+    assert.match(textResult.stdout, /directory metadata modified cases\/auth\/\.testx\.yaml/);
+    assert.match(textResult.stdout, /title: "Auth" -> "Auth updated"/);
+    assert.match(textResult.stdout, /directory metadata added cases\/new\/\.testx\.yaml/);
+    assert.match(textResult.stdout, /directory metadata removed cases\/removed\/\.testx\.yaml/);
+
+    const jsonResult = run(dir, ['diff', 'HEAD~1..HEAD', '--format=json']);
+    assert.equal(jsonResult.status, 0, jsonResult.stderr);
+    const payload = JSON.parse(jsonResult.stdout) as {
+      summary: { added: number; removed: number; modified: number; formatOnly: number };
+      dirMetas: {
+        dir: string;
+        file: string;
+        kind: string;
+        fields: { field: string; from?: unknown; to?: unknown }[];
+      }[];
+    };
+    assert.deepEqual(payload.summary, { added: 0, removed: 0, modified: 0, formatOnly: 0 });
+    assert.deepEqual(
+      payload.dirMetas.map((meta) => [meta.dir, meta.file, meta.kind]),
+      [
+        ['cases/auth', 'cases/auth/.testx.yaml', 'modified'],
+        ['cases/new', 'cases/new/.testx.yaml', 'added'],
+        ['cases/removed', 'cases/removed/.testx.yaml', 'removed'],
+      ],
+    );
+    assert.deepEqual(payload.dirMetas[0]!.fields, [{ field: 'title', from: 'Auth', to: 'Auth updated' }]);
+
+    write(dir, 'cases/worktree/.testx.yaml', 'schema: testx/dir@1\ntitle: Worktree\n');
+    const worktreeResult = run(dir, ['diff', 'HEAD..WORKTREE', '--format=json']);
+    assert.equal(worktreeResult.status, 0, worktreeResult.stderr);
+    const worktree = JSON.parse(worktreeResult.stdout) as {
+      dirMetas: { dir: string; file: string; kind: string }[];
+    };
+    assert.deepEqual(worktree.dirMetas, [
+      { dir: 'cases/worktree', file: 'cases/worktree/.testx.yaml', kind: 'added', fields: [] },
+    ]);
+  });
+
   it('rejects merge-base ranges with INDEX or WORKTREE', () => {
     const dir = initRepo();
     write(dir, 'cases/a.testx.yaml', caseYaml({ id: ID_A, title: 'A' }));

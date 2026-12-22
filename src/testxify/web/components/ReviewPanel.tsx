@@ -1,6 +1,16 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { CHANGE_KIND_CLASS, CHANGE_KIND_LABEL_KEY, collectChanges, type ChangeKind } from '../diff.ts';
+import {
+  buildChangeTree,
+  CHANGE_KIND_CLASS,
+  CHANGE_KIND_LABEL_KEY,
+  collectChanges,
+  collectDirMetaChanges,
+  dirSelectionKey,
+  findTreeDirectory,
+  parseDirSelectionKey,
+  type ChangeKind,
+} from '../diff.ts';
 import { ChevronDownIcon } from '../icons.tsx';
 import type { DiffResponse, DiffState, RepoIndex } from '../types.ts';
 import { DiffCaseTree } from './DiffCaseTree.tsx';
@@ -47,6 +57,7 @@ export function ReviewPanel({
   const presetMenuId = useId();
   const payload: DiffResponse | null = state.status === 'loaded' && state.payload.ok !== false ? state.payload : null;
   const changes = useMemo(() => (payload === null ? [] : collectChanges(payload)), [payload]);
+  const dirMetas = useMemo(() => (payload === null ? [] : collectDirMetaChanges(payload)), [payload]);
   const counts: Record<ChangeKind, number> = {
     added: payload?.added?.length ?? 0,
     modified: payload?.modified?.length ?? 0,
@@ -57,8 +68,25 @@ export function ReviewPanel({
     () => (activeKind === null ? changes : changes.filter((change) => change.kind === activeKind)),
     [changes, activeKind],
   );
+  const visibleDirMetas = useMemo(
+    () => (activeKind === null ? dirMetas : dirMetas.filter((meta) => meta.kind === activeKind)),
+    [dirMetas, activeKind],
+  );
+  const tree = useMemo(
+    () => buildChangeTree(visibleChanges, index, visibleDirMetas),
+    [visibleChanges, index, visibleDirMetas],
+  );
   const selected = visibleChanges.find((change) => change.key === selectedKey) ?? visibleChanges[0] ?? null;
-  const hasChanges = changes.length > 0;
+  const selectedDirPath = parseDirSelectionKey(selectedKey);
+  const selectedDir = selectedDirPath === null ? null : findTreeDirectory(tree, selectedDirPath);
+  const selectedDirMeta = visibleDirMetas.find((meta) => meta.key === selectedKey) ?? null;
+  const effectiveSelectedKey =
+    selectedDir !== null
+      ? dirSelectionKey(selectedDir.path)
+      : selectedDirMeta !== null
+        ? selectedDirMeta.key
+        : (selected?.key ?? null);
+  const hasChanges = changes.length > 0 || dirMetas.length > 0;
   const trimmedRange = range.trim();
 
   useEffect(() => {
@@ -184,10 +212,16 @@ export function ReviewPanel({
                 </button>
               );
             })}
+            {dirMetas.length > 0 && (
+              <div className="summary-card is-dirmeta" aria-label={t('diff.dirMeta.title')}>
+                <span className="summary-label">{t('diff.dirMeta.title')}</span>
+                <span className="summary-value">{dirMetas.length}</span>
+              </div>
+            )}
           </div>
           <div className="diff-pane-header">
             <span className="diff-pane-title">{t('diff.tree.title')}</span>
-            <span className="section-count">{visibleChanges.length}</span>
+            <span className="section-count">{visibleChanges.length + visibleDirMetas.length}</span>
             {activeKind !== null && (
               <button className="text-button diff-pane-clear" type="button" onClick={() => onActiveKindChange(null)}>
                 {t('diff.tree.clearFilter')}
@@ -197,8 +231,9 @@ export function ReviewPanel({
           <section className="diff-tree-pane" aria-label={t('diff.tree.label')}>
             <DiffCaseTree
               changes={visibleChanges}
+              dirMetas={visibleDirMetas}
               index={index}
-              selectedKey={selected?.key ?? null}
+              selectedKey={effectiveSelectedKey}
               onSelect={onSelectKey}
             />
           </section>

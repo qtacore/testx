@@ -5,7 +5,7 @@ const tseslint = requireFromLint('typescript-eslint');
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'node_modules/**', 'examples/**', 'schema/**', 'tools/lint/**', '.agents/**'],
+    ignores: ['dist/**', 'node_modules/**', 'examples/**', 'schema/**', 'tools/lint/**', '.agents/**', 'uat/.runs/**'],
   },
   ...tseslint.configs.recommended,
   {

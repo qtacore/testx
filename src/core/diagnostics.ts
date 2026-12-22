@@ -82,6 +82,21 @@ export const Code = {
   /** meta value does not match its namespace schema */
   MetaValueInvalid: 'TX302',
 
+  /** Review store unreadable or corrupt */
+  ReviewStore: 'TX401',
+  /** Review requires a Git repository */
+  ReviewNotGit: 'TX402',
+  /** Review round not found */
+  ReviewRoundNotFound: 'TX403',
+  /** Review comment or draft not found */
+  ReviewCommentNotFound: 'TX404',
+  /** Invalid review operation or state */
+  ReviewInvalidOperation: 'TX405',
+  /** Review claim conflict or store busy */
+  ReviewClaimConflict: 'TX406',
+  /** Review range or diff unavailable */
+  ReviewRangeUnavailable: 'TX407',
+
   /** Format round-trip check failed */
   FormatRoundTrip: 'TX901',
   /** File is not canonically formatted */

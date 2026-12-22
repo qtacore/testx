@@ -1,5 +1,5 @@
 import { fileBase } from './format.ts';
-import type { CaseData, CaseDiff, DiffResponse, RepoIndex } from './types.ts';
+import type { CaseData, CaseDiff, DiffDirMetaChange, DiffResponse, FieldChange, RepoIndex } from './types.ts';
 
 export type ChangeKind = 'added' | 'modified' | 'removed' | 'formatOnly';
 
@@ -34,12 +34,53 @@ export interface ChangedCase {
   diff?: CaseDiff;
 }
 
+export interface ChangedDirMeta {
+  key: string;
+  kind: ChangeKind;
+  dir: string;
+  file: string;
+  data?: CaseData;
+  base?: CaseData;
+  head?: CaseData;
+  fields: FieldChange[];
+}
+
 export interface DiffTreeDirectory {
   path: string;
   label: string;
   children: DiffTreeDirectory[];
   cases: ChangedCase[];
+  dirMetas: ChangedDirMeta[];
   total: number;
+}
+
+export function dirMetaKey(dir: string): string {
+  return `dirMeta:${dir}`;
+}
+
+export function dirSelectionKey(dir: string): string {
+  return `dir:${dir}`;
+}
+
+export function parseDirSelectionKey(key: string | null | undefined): string | null {
+  return key !== null && key !== undefined && key.startsWith('dir:') ? key.slice(4) : null;
+}
+
+export function dirMetaFileFor(dir: string): string {
+  return dir === '' ? '.testx.yaml' : `${dir}/.testx.yaml`;
+}
+
+export function collectDirMetaChanges(payload: DiffResponse): ChangedDirMeta[] {
+  return (payload.dirMetas ?? []).map((meta: DiffDirMetaChange) => ({
+    key: dirMetaKey(meta.dir),
+    kind: meta.kind,
+    dir: meta.dir,
+    file: meta.file,
+    ...(meta.data === undefined ? {} : { data: meta.data }),
+    ...(meta.base === undefined ? {} : { base: meta.base }),
+    ...(meta.head === undefined ? {} : { head: meta.head }),
+    fields: meta.fields,
+  }));
 }
 
 export interface SequenceEntry {
@@ -114,7 +155,7 @@ export function getCaseTitle(item: ChangedCase): string {
   return typeof title === 'string' && title.trim() !== '' ? title : fileBase(item.file);
 }
 
-function directoryLabel(path: string, index: RepoIndex | null): string {
+export function directoryLabel(path: string, index: RepoIndex | null): string {
   if (path === '') return index?.dirs?.['']?.title || index?.rootName || '';
   const title = index?.dirs?.[path]?.title;
   if (typeof title === 'string' && title !== '') return title;
@@ -122,12 +163,26 @@ function directoryLabel(path: string, index: RepoIndex | null): string {
   return slash === -1 ? path : path.slice(slash + 1);
 }
 
-export function buildChangeTree(changes: readonly ChangedCase[], index: RepoIndex | null): DiffTreeDirectory {
+export function findTreeDirectory(root: DiffTreeDirectory, path: string): DiffTreeDirectory | null {
+  if (root.path === path) return root;
+  for (const child of root.children) {
+    const found = findTreeDirectory(child, path);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+export function buildChangeTree(
+  changes: readonly ChangedCase[],
+  index: RepoIndex | null,
+  dirMetas: readonly ChangedDirMeta[] = [],
+): DiffTreeDirectory {
   const root: DiffTreeDirectory = {
     path: '',
     label: directoryLabel('', index),
     children: [],
     cases: [],
+    dirMetas: [],
     total: 0,
   };
   const directories = new Map<string, DiffTreeDirectory>([['', root]]);
@@ -143,6 +198,7 @@ export function buildChangeTree(changes: readonly ChangedCase[], index: RepoInde
       label: directoryLabel(path, index),
       children: [],
       cases: [],
+      dirMetas: [],
       total: 0,
     };
     directories.set(path, node);
@@ -155,11 +211,16 @@ export function buildChangeTree(changes: readonly ChangedCase[], index: RepoInde
     const dirPath = slash === -1 ? '' : change.file.slice(0, slash);
     ensureDirectory(dirPath).cases.push(change);
   }
+  for (const meta of dirMetas) {
+    ensureDirectory(meta.dir).dirMetas.push(meta);
+  }
 
   const finalize = (node: DiffTreeDirectory): number => {
     node.children.sort((a, b) => a.label.localeCompare(b.label) || a.path.localeCompare(b.path));
     node.cases.sort((a, b) => a.file.localeCompare(b.file));
-    node.total = node.cases.length + node.children.reduce((sum, child) => sum + finalize(child), 0);
+    node.dirMetas.sort((a, b) => a.file.localeCompare(b.file));
+    node.total =
+      node.cases.length + node.dirMetas.length + node.children.reduce((sum, child) => sum + finalize(child), 0);
     return node.total;
   };
   finalize(root);

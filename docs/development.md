@@ -20,7 +20,7 @@ pnpm lint          # lint TypeScript with ESLint
 pnpm format        # format Markdown / TypeScript / YAML with Prettier
 pnpm format:check  # check formatting without writing
 pnpm hooks:install # activate the repository pre-commit hook
-pnpm testxify      # serve the read-only viewer for the current repository
+pnpm testxify      # serve the viewer for the current repository (pass --review for local diff comments)
 pnpm testx <cmd>   # run the CLI from source, e.g. pnpm testx validate
 ```
 
@@ -33,15 +33,21 @@ The project builds with the TypeScript 7 native compiler. Because `typescript-es
 ```
 schema/case@1.schema.json     # Case JSON Schema (single source of truth)
 schema/dir@1.schema.json      # Directory metadata/config JSON Schema (single source of truth)
+schema/review-store@1.schema.json     # Review store pointer-only index JSON Schema (ranges, rounds)
+schema/review-range@1.schema.json     # Review range snapshot metadata + drafts JSON Schema
+schema/review-round@1.schema.json     # Review round JSON Schema (comments, anchors, anchor statuses, replies, change refs)
+schema/review-change@1.schema.json    # Range-level change snapshot JSON Schema
+schema/review-feedback@1.schema.json  # Exported review feedback JSONL record JSON Schema
 src/                          # CLI and core library by layer; tests colocated as *.test.ts
   cli.ts                      # thin CLI entry point and command dispatch
-  commands/                   # one module per CLI command plus shared output/exit helpers
+  commands/                   # one module per CLI command plus shared output/exit helpers (including review.ts)
   core/                       # DSL-neutral logic: diagnostics, YAML profile parser, schema, validation, canonical formatting, YAML position lookup, id helpers, constants
   repo/                       # filesystem and Git access: root discovery, case/metadata loading, Git revision adapter, Git setup/hooks helpers
   diff/                       # semantic diff and three-way merge engine
-  testxify/                   # read-only viewer and diff review server (server.ts, index builder and .testx/index.json writer index.ts, hook installer hook.ts)
+  testxify/                   # viewer, semantic diff review server, and local review store (server.ts, index.ts, hook.ts, review.ts)
     web/                      # React 19 + TypeScript testxify frontend (main.tsx, embed.tsx, App.tsx, i18n.ts, locales/, components/, source/, styles.css) built by Vite into dist/testxify/web/ (embeddable bundle: dist/testxify/cdn/)
   testdata/                   # YAML fixtures used by validate.test.ts
+skills/testx-review/          # agent skill for processing diff review rounds through `testx review`
 vite.config.ts                # Vite config for the testxify browser UI and the CDN bundle (root src/testxify/web, output dist/testxify/web; --mode cdn builds the library/IIFE bundle with fixed testxify.js / testxify.css names, @testxify/source -> embed.ts, output dist/testxify/cdn)
 e2e/                          # end-to-end CLI tests against the built dist/cli.js
 uat/                          # agent-driven user acceptance tests (see uat/README.md); uat/scripts/ holds tracked case helpers; uat/.runs/ is local and gitignored

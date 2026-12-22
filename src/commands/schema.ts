@@ -1,13 +1,13 @@
 import { parseArgs } from 'node:util';
-import { loadSchema } from '../core/schema.ts';
+import { loadSchema, SCHEMA_NAMES, type SchemaName } from '../core/schema.ts';
 import { EXIT_OK, emitJson, fail } from './shared.ts';
 
 export function runSchema(argv: string[]): number {
   const { positionals } = parseArgs({ args: argv, allowPositionals: true, options: {} });
   const name = positionals[0] ?? 'case';
-  if (name !== 'case' && name !== 'dir') {
-    fail(`unknown schema: ${name} (supported: case, dir)`);
+  if (!(SCHEMA_NAMES as readonly string[]).includes(name)) {
+    fail(`unknown schema: ${name} (supported: ${SCHEMA_NAMES.join(', ')})`);
   }
-  emitJson(loadSchema(name));
+  emitJson(loadSchema(name as SchemaName));
   return EXIT_OK;
 }

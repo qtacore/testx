@@ -11,13 +11,15 @@
  */
 
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseProfile } from '../core/profile.ts';
-import type { CaseVersion } from '../diff/diff.ts';
+import type { CaseVersion, DirMetaVersion } from '../diff/diff.ts';
 
 export const INDEX_REV = 'INDEX';
 export const WORKTREE_REV = 'WORKTREE';
+export const REVIEW_SNAPSHOT_PREFIX = 'snap-v1-';
 
 export interface DiffRange {
   base: string;
@@ -165,4 +167,124 @@ export function loadCaseVersionsAtRev(cwd: string, rev: string): Map<string, Cas
   }
 
   return versions;
+}
+
+function runGitBuffer(cwd: string, args: readonly string[]): Buffer {
+  const result = spawnSync('git', [...args], {
+    cwd,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (result.error) throw result.error;
+  const status = result.status ?? 1;
+  if (status !== 0) {
+    const stderr = Buffer.isBuffer(result.stderr) ? result.stderr.toString('utf8') : String(result.stderr ?? '');
+    throw new Error((stderr || `git ${args.join(' ')} failed`).trim());
+  }
+  return Buffer.isBuffer(result.stdout) ? result.stdout : Buffer.from(result.stdout ?? '');
+}
+
+function isReviewContentPath(path: string): boolean {
+  return path.endsWith('.testx.yaml');
+}
+
+function reviewContentPathsForRevision(cwd: string, rev: string, prefix: string): string[] {
+  let output: string;
+  if (rev === INDEX_REV) {
+    output = runGit(cwd, ['ls-files', '-z', '--cached', '--full-name']).stdout;
+  } else if (rev === WORKTREE_REV) {
+    output = runGit(cwd, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--full-name']).stdout;
+  } else {
+    output = runGit(cwd, ['ls-tree', '-r', '--name-only', '-z', '--full-name', rev]).stdout;
+  }
+  const paths = [...new Set(output.split('\0').filter((path) => path.length > 0))].filter(
+    (path) => (prefix === '' || path.startsWith(prefix)) && isReviewContentPath(path),
+  );
+  if (rev !== WORKTREE_REV) return paths;
+  return paths.filter((path) => {
+    try {
+      return statSync(join(cwd, path.slice(prefix.length))).isFile();
+    } catch {
+      return false;
+    }
+  });
+}
+
+function reviewContentAtRev(cwd: string, rev: string, prefix: string, fullPath: string): Buffer {
+  if (rev === WORKTREE_REV) return readFileSync(join(cwd, fullPath.slice(prefix.length)));
+  if (rev === INDEX_REV) return runGitBuffer(cwd, ['show', `:${fullPath}`]);
+  return runGitBuffer(cwd, ['show', `${rev}:${fullPath}`]);
+}
+
+function readReviewContentFilesAtRev(cwd: string, rev: string): Map<string, Buffer> {
+  const prefix = repoPrefix(cwd);
+  const files = new Map<string, Buffer>();
+  for (const fullPath of reviewContentPathsForRevision(cwd, rev, prefix)) {
+    const relativePath = fullPath.slice(prefix.length);
+    files.set(relativePath, reviewContentAtRev(cwd, rev, prefix, fullPath));
+  }
+  return files;
+}
+
+function isDirMetaPath(path: string): boolean {
+  return path === '.testx.yaml' || path.endsWith('/.testx.yaml');
+}
+
+/** Load and parse all `.testx.yaml` directory metadata files at the given revision (or INDEX / WORKTREE). */
+export function loadDirMetaVersionsAtRev(cwd: string, rev: string): Map<string, DirMetaVersion> {
+  const versions = new Map<string, DirMetaVersion>();
+  for (const [file, content] of readReviewContentFilesAtRev(cwd, rev)) {
+    if (!isDirMetaPath(file)) continue;
+    const source = content.toString('utf8');
+    const parsed = parseProfile(source, file);
+    if (!parsed.doc) {
+      const details = parsed.diagnostics.map((diagnostic) => diagnostic.message).join('; ');
+      throw new Error(`failed to parse ${file} at ${rev}: ${details}`);
+    }
+    if (!isRecord(parsed.data)) {
+      throw new Error(`directory metadata ${file} at ${rev} is not a mapping`);
+    }
+    const slash = file.lastIndexOf('/');
+    const dir = slash === -1 ? '' : file.slice(0, slash);
+    versions.set(file, { file, dir, source, data: parsed.data });
+  }
+  return versions;
+}
+
+export interface ReviewContentSnapshot {
+  /** Content-addressed snapshot id (`snap-v1-<sha256>`) */
+  snapshot: string;
+  /** Raw review content files (all `*.testx.yaml`, including `.testx.yaml` metadata) keyed by cwd-relative path */
+  files: Map<string, Buffer>;
+}
+
+function compareBuffers(a: Buffer, b: Buffer): number {
+  return Buffer.compare(a, b);
+}
+
+/**
+ * Read every review-related file (case files and `.testx.yaml` metadata) at a
+ * revision and hash their raw bytes into a content-addressed snapshot id.
+ * Files are sorted by path and length-prefixed so path or content boundaries
+ * can never be confused.
+ */
+export function readReviewContentAtRev(cwd: string, rev: string): ReviewContentSnapshot {
+  const files = readReviewContentFilesAtRev(cwd, rev);
+  const entries = [...files.entries()].sort((a, b) =>
+    compareBuffers(Buffer.from(a[0], 'utf8'), Buffer.from(b[0], 'utf8')),
+  );
+  const hash = createHash('sha256');
+  hash.update('testx/case-snapshot@1\0');
+  for (const [path, content] of entries) {
+    const pathBytes = Buffer.from(path, 'utf8');
+    hash.update(`${pathBytes.length}:`);
+    hash.update(pathBytes);
+    hash.update(`${content.length}:`);
+    hash.update(content);
+  }
+  return { snapshot: `${REVIEW_SNAPSHOT_PREFIX}${hash.digest('hex')}`, files };
+}
+
+/** Compute the content-addressed snapshot id of all review content at a revision */
+export function snapshotIdAtRev(cwd: string, rev: string): string {
+  return readReviewContentAtRev(cwd, rev).snapshot;
 }

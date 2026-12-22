@@ -11,7 +11,15 @@ describe('testxify URL routing', () => {
     assert.deepEqual(readRoute('?view=review', true), { view: 'review', range: null });
     assert.deepEqual(readRoute('?view=browse&range=main..HEAD', true), { view: 'browse', range: 'main..HEAD' });
     assert.deepEqual(readRoute('?view=review&range=%20%20', true), { view: 'review', range: null });
+    assert.deepEqual(readRoute('?view=issues&range=HEAD..INDEX', true), {
+      view: 'issues',
+      range: 'HEAD..INDEX',
+    });
     assert.deepEqual(readRoute('?view=review&range=HEAD..WORKTREE', false), {
+      view: 'browse',
+      range: 'HEAD..WORKTREE',
+    });
+    assert.deepEqual(readRoute('?view=issues&range=HEAD..WORKTREE', false), {
       view: 'browse',
       range: 'HEAD..WORKTREE',
     });
@@ -34,6 +42,14 @@ describe('testxify URL routing', () => {
     assert.equal(
       buildRouteUrl('http://localhost:4173/?view=review&range=HEAD..INDEX', 'review', 'HEAD~1..HEAD'),
       '/?view=review&range=HEAD~1..HEAD',
+    );
+    assert.equal(
+      buildRouteUrl('http://localhost:4173/?view=review&range=HEAD..INDEX&lang=en', 'issues', 'HEAD..INDEX'),
+      '/?view=issues&range=HEAD..INDEX&lang=en',
+    );
+    assert.equal(
+      buildRouteUrl('http://localhost:4173/?view=issues&range=HEAD..INDEX&lang=en', 'browse', 'HEAD..INDEX'),
+      '/?lang=en',
     );
   });
 });

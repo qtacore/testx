@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://testx.dev/schema/review-range@1.schema.json",
+  "title": "TestX Review Range v1",
+  "description": "Metadata and editable draft comments for one content-addressed review range at <git-dir>/testx/reviews/ranges/<baseSnapshot>..<headSnapshot>/range.json. Both sides use content snapshot ids (snap-v1-<sha256>) computed from raw case and metadata bytes, so a range key follows the content rather than mutable ref names or the index/worktree source.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "key",
+    "range",
+    "baseSnapshot",
+    "headSnapshot",
+    "baseRevision",
+    "headRevision",
+    "createdAt",
+    "drafts"
+  ],
+  "properties": {
+    "schema": {
+      "const": "testx/review-range@1"
+    },
+    "key": {
+      "$ref": "#/$defs/rangeKey"
+    },
+    "range": {
+      "type": "string",
+      "minLength": 1
+    },
+    "baseSnapshot": {
+      "$ref": "#/$defs/snapshotId"
+    },
+    "headSnapshot": {
+      "$ref": "#/$defs/snapshotId"
+    },
+    "baseRevision": {
+      "$ref": "#/$defs/revisionId"
+    },
+    "headRevision": {
+      "$ref": "#/$defs/revisionId"
+    },
+    "createdAt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "drafts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/draft"
+      }
+    }
+  },
+  "$defs": {
+    "snapshotId": {
+      "type": "string",
+      "pattern": "^snap-v1-[0-9a-f]{64}$"
+    },
+    "revisionId": {
+      "type": "string",
+      "pattern": "^(?:[0-9a-f]{7,64}|index|worktree)$"
+    },
+    "rangeKey": {
+      "type": "string",
+      "pattern": "^snap-v1-[0-9a-f]{64}\\.\\.snap-v1-[0-9a-f]{64}$"
+    },
+    "draft": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "range", "rangeKey", "author", "createdAt", "updatedAt", "body", "anchor"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "range": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rangeKey": {
+          "$ref": "#/$defs/rangeKey"
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "updatedAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "category": {
+          "type": "string",
+          "enum": ["coverage", "expectation", "step", "style", "question", "other"]
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["low", "medium", "high"]
+        },
+        "anchor": {
+          "$ref": "https://testx.dev/schema/review-round@1.schema.json#/$defs/anchor"
+        }
+      }
+    }
+  }
+}

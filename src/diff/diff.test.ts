@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { parseProfile } from '../core/profile.ts';
-import { diffCaseVersions, diffRepos, hasSemanticChanges, type CaseVersion } from './diff.ts';
+import {
+  diffCaseVersions,
+  diffDirMetas,
+  diffDirMetaVersions,
+  diffRepos,
+  hasSemanticChanges,
+  type CaseVersion,
+  type DirMetaVersion,
+} from './diff.ts';
 
 const ID = '550e8400-e29b-41d4-a716-446655440000';
 
@@ -17,6 +25,19 @@ function mapOf(...versions: CaseVersion[]): Map<string, CaseVersion> {
     const id = item.data['id'];
     map.set(typeof id === 'string' ? id : `file:${item.file}`, item);
   }
+  return map;
+}
+
+function dirMeta(file: string, source: string): DirMetaVersion {
+  const parsed = parseProfile(source, file);
+  assert.ok(parsed.doc, `fixture should parse: ${source}`);
+  const dir = file === '.testx.yaml' ? '' : file.slice(0, -'/.testx.yaml'.length);
+  return { file, dir, source, data: parsed.data as Record<string, unknown> };
+}
+
+function dirMetaMap(...versions: DirMetaVersion[]): Map<string, DirMetaVersion> {
+  const map = new Map<string, DirMetaVersion>();
+  for (const item of versions) map.set(item.file, item);
   return map;
 }
 
@@ -204,6 +225,67 @@ describe('repository diff', () => {
   it('produces no entries for unchanged repositories', () => {
     const item = version('cases/a.testx.yaml', caseSource());
     const diff = diffRepos(mapOf(item), mapOf(item));
-    assert.deepEqual(diff, { added: [], removed: [], modified: [], formatOnly: [] });
+    assert.deepEqual(diff, { added: [], removed: [], modified: [], formatOnly: [], dirMetas: [] });
+  });
+});
+
+describe('directory metadata diff', () => {
+  const baseSource = 'schema: testx/dir@1\ntitle: Auth\ndescription: Auth cases\n';
+  const modifiedSource = 'schema: testx/dir@1\ntitle: Auth updated\ndescription: Auth cases\n';
+
+  it('reports field changes for directory metadata', () => {
+    const base = dirMeta('cases/auth/.testx.yaml', baseSource);
+    const head = dirMeta('cases/auth/.testx.yaml', modifiedSource);
+    assert.deepEqual(diffDirMetaVersions(base, head), [{ field: 'title', from: 'Auth', to: 'Auth updated' }]);
+  });
+
+  it('detects added, removed, modified, and format-only directory metadata', () => {
+    const base = dirMetaMap(
+      dirMeta('cases/auth/.testx.yaml', baseSource),
+      dirMeta('cases/old/.testx.yaml', 'schema: testx/dir@1\ntitle: Old\n'),
+      dirMeta('cases/format/.testx.yaml', 'schema: testx/dir@1\ntitle: Format\n'),
+      dirMeta('cases/same/.testx.yaml', 'schema: testx/dir@1\ntitle: Same\n'),
+    );
+    const head = dirMetaMap(
+      dirMeta('cases/auth/.testx.yaml', modifiedSource),
+      dirMeta('cases/new/.testx.yaml', 'schema: testx/dir@1\ntitle: New\n'),
+      dirMeta('cases/format/.testx.yaml', 'schema: "testx/dir@1"\ntitle: Format\n'),
+      dirMeta('cases/same/.testx.yaml', 'schema: testx/dir@1\ntitle: Same\n'),
+    );
+
+    const diff = diffDirMetas(base, head);
+    assert.deepEqual(diff, [
+      {
+        dir: 'cases/auth',
+        file: 'cases/auth/.testx.yaml',
+        kind: 'modified',
+        fields: [{ field: 'title', from: 'Auth', to: 'Auth updated' }],
+      },
+      { dir: 'cases/format', file: 'cases/format/.testx.yaml', kind: 'formatOnly', fields: [] },
+      { dir: 'cases/new', file: 'cases/new/.testx.yaml', kind: 'added', fields: [] },
+      { dir: 'cases/old', file: 'cases/old/.testx.yaml', kind: 'removed', fields: [] },
+    ]);
+  });
+
+  it('materializes directory metadata changes through diffRepos', () => {
+    const dirMetas = diffDirMetas(
+      dirMetaMap(dirMeta('.testx.yaml', baseSource)),
+      dirMetaMap(dirMeta('.testx.yaml', modifiedSource)),
+    );
+    const diff = diffRepos(
+      new Map(),
+      new Map(),
+      dirMetaMap(dirMeta('.testx.yaml', baseSource)),
+      dirMetaMap(dirMeta('.testx.yaml', modifiedSource)),
+    );
+    assert.deepEqual(diff.dirMetas, dirMetas);
+    assert.deepEqual(diff.dirMetas, [
+      {
+        dir: '',
+        file: '.testx.yaml',
+        kind: 'modified',
+        fields: [{ field: 'title', from: 'Auth', to: 'Auth updated' }],
+      },
+    ]);
   });
 });
